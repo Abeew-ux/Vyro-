@@ -1,6 +1,7 @@
 /* VYRO — service worker : démarrage rapide, hors-ligne de base, clic sur une notification */
-const V = 'vyro-v77';
+const V = 'vyro-v79';
 const LIB = 'vyro-lib';
+const IMG = 'vyro-img';
 const LIBS = ['cdn.jsdelivr.net'];
 const LIBURL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
@@ -8,8 +9,22 @@ self.addEventListener('install', e => {
   e.waitUntil(Promise.all([caches.open(V).then(c => c.addAll(SHELL).catch(() => {})), caches.open(LIB).then(c => c.match(LIBURL).then(m => m || fetch(LIBURL, { mode: 'no-cors' }).then(r => c.put(LIBURL, r)))).catch(() => {})]).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V && k !== LIB).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V && k !== LIB && k !== IMG).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
+async function imgSWR(e, r) {
+  const c = await caches.open(IMG);
+  const hit = await c.match(r.url);
+  const net = fetch(r.url, { mode: 'cors', credentials: 'omit' }).then(async res => {
+    if (res && res.ok) {
+      await c.put(r.url, res.clone());
+      const ks = await c.keys();
+      if (ks.length > 450) for (const k of ks.slice(0, ks.length - 400)) await c.delete(k);
+    }
+    return res;
+  }).catch(() => null);
+  if (hit) { e.waitUntil(net); return hit; }
+  return (await net) || fetch(r);
+}
 // bibliothèques externes (supabase-js) : gardées en cache pour ouvrir VYRO sans internet
 const timeout = (p, ms) => new Promise((res, rej) => { const t = setTimeout(() => rej(new Error('timeout')), ms); p.then(v => { clearTimeout(t); res(v); }, e => { clearTimeout(t); rej(e); }); });
 self.addEventListener('fetch', e => {
@@ -17,6 +32,11 @@ self.addEventListener('fetch', e => {
   if (r.method !== 'GET') return;
   const u = new URL(r.url);
   if (u.origin !== location.origin) {
+    // photos et bandeaux publics : gardés sur le téléphone, mis à jour en arrière-plan
+    if (r.destination === 'image' && /\.supabase\.co$/.test(u.hostname) && u.pathname.startsWith('/storage/v1/object/public/')) {
+      e.respondWith(imgSWR(e, r));
+      return;
+    }
     if (r.destination === 'script' && LIBS.includes(u.hostname)) {
       e.respondWith(caches.open(LIB).then(c => c.match(r.url).then(m => m || fetch(r).then(res => { try { c.put(r.url, res.clone()); } catch (_) {} return res; }))));
     }
