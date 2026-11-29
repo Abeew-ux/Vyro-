@@ -10355,6 +10355,8 @@ html[data-forced="1"] #chatList .chat .r1 b,html[data-forced="1"] #chatList .cha
   CG=g;ggO=g.orient==='paysage'?'paysage':'portrait';
   const f=document.getElementById('ggFrame');f.src=g.play_url;
   const tp=document.getElementById('ggTopP');if(tp)tp.classList.remove('on');
+  const tb0=document.getElementById('ggTop');if(tb0)tb0.style.display='';
+  const sp0=document.getElementById('ggSoc');if(sp0)sp0.classList.remove('on');
   push('ggame');ggFit();setTimeout(ggFit,150);gqFlush();
  }
  /* ---- jeux liés au compte VYRO : pont de messages avec le jeu (iframe isolée) ---- */
@@ -10385,7 +10387,12 @@ html[data-forced="1"] #chatList .chat .r1 b,html[data-forced="1"] #chatList .cha
   if(!me)return rep(false,null,'non connecté');
   const gid=CG.id;
   try{
-   if(d.type==='hello'||d.type==='user'){return rep(true,gUser())}
+   if(d.type==='hello'||d.type==='user'){if(d.dock){const t=document.getElementById('ggTop');if(t)t.style.display='none'}return rep(true,gUser())}
+   if(d.type==='ui'){openSoc(d.panel);return rep(true,true)}
+   if(d.type==='friends'){return rep(true,await friendScores())}
+   if(d.type==='invite'){return rep(true,await inviteFriend(d.uid))}
+   if(d.type==='comments'){const {data,error}=await sb.rpc('vyro_game_comments_list',{p_game:gid,p_limit:Math.min(60,+d.limit||30)});if(error)return rep(false,null,'indisponible');return rep(true,(data||[]).map(r=>({id:+r.id,name:r.name||r.username||'Joueur',avatar:r.avatar_url||'',text:r.body,at:r.created_at,mine:!!r.mine})))}
+   if(d.type==='comment'){const {error}=await sb.rpc('vyro_game_comment_add',{p_game:gid,p_body:String(d.text||'')});if(error)return rep(false,null,/too_fast/.test(error.message)?'trop rapide':'refusé');return rep(true,true)}
    if(d.type==='close'){rep(true,true);return back()}
    if(d.type==='save'){
     const js=JSON.stringify(d.data===undefined?null:d.data);if(js.length>30000)return rep(false,null,'sauvegarde trop grosse (max 30 Ko)');
@@ -10419,12 +10426,77 @@ html[data-forced="1"] #chatList .chat .r1 b,html[data-forced="1"] #chatList .cha
    rep(false,null,'commande inconnue');
   }catch(x){rep(false,null,'erreur')}
  });
+ /* ---- panneaux sociaux du jeu : commentaires VYRO + amis ---- */
+ const sp=document.createElement('div');sp.id='ggSoc';
+ sp.innerHTML='<div class="gtb"><b id="ggSocT"></b><button type="button" id="ggSocX">✕</button></div><div id="ggSocB"></div><form id="ggSocF" hidden autocomplete="off"><input id="ggSocI" maxlength="200" placeholder="Écris un commentaire…"><button type="submit">Envoyer</button></form>';
+ gs.appendChild(sp);
+ const gesc=t=>String(t==null?'':t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+ const gago=t=>{const x=Math.max(0,(Date.now()-new Date(t))/1000);return x<60?'à l’instant':x<3600?Math.floor(x/60)+' min':x<86400?Math.floor(x/3600)+' h':Math.floor(x/86400)+' j'};
+ const gav=(nm,url,uid)=>{try{return av({name:nm,h:hue(nm),uid:uid,avatar:url||null},30,null)}catch(e){return gesc((nm||'?').slice(0,1).toUpperCase())}};
+ let socMode='',socTimer=0;
+ function closeSoc(){sp.classList.remove('on');socMode='';clearInterval(socTimer)}
+ async function friendScores(){
+  const fr=chats.filter(c=>c.type==='friend'&&c.uid);
+  const ids=[me.id].concat(fr.map(c=>c.uid));
+  const {data}=await sb.rpc('vyro_game_scores_of',{p_game:CG.id,p_users:ids});
+  const by={};(data||[]).forEach(r=>by[r.user_id]=r);
+  return ids.map(id=>{const r=by[id]||{};const c=fr.find(x=>x.uid===id);return {id,chat:c?c.id:null,name:(id===me.id?(me.display_name||me.username||'Moi'):(r.name||r.username||(c&&c.name)||'Ami')),avatar:r.avatar_url||'',score:+(r.score||0),me:id===me.id}}).sort((a,b)=>b.score-a.score);
+ }
+ async function inviteFriend(uid){
+  const c=chats.find(x=>x.type==='friend'&&x.uid===uid);if(!c||!CG)return {sent:false};
+  if(!navigator.onLine){toast('Hors connexion');return {sent:false}}
+  const mb=await sb.rpc('vyro_game_scores_of',{p_game:CG.id,p_users:[me.id]});const best=mb.data&&mb.data[0]?+mb.data[0].score:0;
+  const nm=me.display_name||me.username||'Ton ami';
+  const r=await postMsg(c.id,'🎮 '+nm+' t’invite à jouer à « '+CG.name+' »'+(best?' — son meilleur score : '+best.toLocaleString('fr-FR'):'')+'\nOuvre VYRO › VYRO World › '+CG.name+' et viens le battre !');
+  if(r&&r.error){toast('Invitation non envoyée');return {sent:false}}
+  toast('Invitation envoyée ✓');return {sent:true};
+ }
+ async function drawSoc(){
+  const B=document.getElementById('ggSocB');if(!B||!CG)return;
+  if(!navigator.onLine){B.innerHTML='<div class="gtm">Indisponible hors connexion</div>';return}
+  try{
+   if(socMode==='chat'){
+    const {data,error}=await sb.rpc('vyro_game_comments_list',{p_game:CG.id,p_limit:40});if(error)throw 0;
+    B.innerHTML=(data||[]).length?data.map(r=>'<div class="gcm"><span class="gta">'+gav(r.name||r.username,r.avatar_url,r.user_id)+'</span><div class="gcb"><b>'+gesc(r.name||r.username||'Joueur')+'</b> <small>'+gago(r.created_at)+'</small><p>'+gesc(r.body)+'</p></div>'+(r.mine?'<button type="button" class="gcd" data-del="'+r.id+'" aria-label="Supprimer">🗑</button>':'')+'</div>').join(''):'<div class="gtm">Aucun commentaire — écris le premier !</div>';
+   }else if(socMode==='friends'){
+    const fr=chats.filter(c=>c.type==='friend'&&c.uid);
+    if(!fr.length){B.innerHTML='<div class="gtm">Tu n’as pas encore d’amis VYRO.<br>Ajoute-en depuis le « + » de l’accueil.</div>';return}
+    const l=await friendScores();
+    B.innerHTML=l.map((r,i)=>'<div class="gtr'+(r.me?' me':'')+'"><span class="gtn">'+(i+1)+'</span><span class="gta">'+gav(r.name,r.avatar,r.id)+'</span><span class="gtt">'+gesc(r.name)+(r.me?' (toi)':'')+'</span><b>'+(r.score?r.score.toLocaleString('fr-FR'):'—')+'</b>'+(r.me?'':'<button type="button" class="gin" data-inv="'+gesc(r.id)+'">Inviter</button>')+'</div>').join('');
+   }
+  }catch(e){B.innerHTML='<div class="gtm">Indisponible pour le moment</div>'}
+ }
+ function openSoc(mode){
+  if(!CG)return;
+  if(mode==='top'){const t=document.getElementById('ggTop');closeSoc();if(t)t.onclick();return}
+  if(mode!=='chat'&&mode!=='friends')return;
+  const tp2=document.getElementById('ggTopP');if(tp2)tp2.classList.remove('on');
+  socMode=mode;sp.classList.add('on');
+  document.getElementById('ggSocT').textContent=mode==='chat'?'💬 Commentaires VYRO':'👥 Mes amis · '+CG.name;
+  document.getElementById('ggSocF').hidden=mode!=='chat';
+  document.getElementById('ggSocB').innerHTML='<div class="gtm">Chargement…</div>';
+  drawSoc();clearInterval(socTimer);socTimer=setInterval(()=>{if(socMode==='chat'&&sp.classList.contains('on')&&!document.getElementById('ggSocI').value)drawSoc()},15000);
+ }
+ document.getElementById('ggSocX').onclick=closeSoc;
+ sp.addEventListener('click',async e=>{
+  const dl=e.target.closest('[data-del]');if(dl){dl.disabled=true;await sb.rpc('vyro_game_comment_delete',{p_id:+dl.dataset.del});drawSoc();return}
+  const iv=e.target.closest('[data-inv]');if(iv){iv.disabled=true;const r=await inviteFriend(iv.dataset.inv);iv.textContent=r.sent?'Envoyé ✓':'Réessayer';iv.disabled=!!r.sent}
+ });
+ document.getElementById('ggSocF').onsubmit=async e=>{
+  e.preventDefault();const i=document.getElementById('ggSocI'),v=i.value.trim();if(!v||!CG)return;
+  if(!navigator.onLine){toast('Hors connexion');return}
+  i.disabled=true;
+  const {error}=await sb.rpc('vyro_game_comment_add',{p_game:CG.id,p_body:v});
+  i.disabled=false;
+  if(error){toast(/too_fast/.test(error.message||'')?'Doucement 🙂 attends quelques secondes':'Commentaire refusé');return}
+  i.value='';drawSoc();
+ };
  /* bouton classement */
  const tb=document.createElement('button');tb.type='button';tb.id='ggTop';tb.setAttribute('aria-label','Classement');tb.textContent='🏆';gs.appendChild(tb);
  const tp=document.createElement('div');tp.id='ggTopP';tp.innerHTML='<div class="gtb"><b>🏆 Classement</b><button type="button" id="ggTopX">✕</button></div><div id="ggTopL"></div>';gs.appendChild(tp);
  const esc2=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
  tb.onclick=async()=>{
-  const L=document.getElementById('ggTopL');tp.classList.add('on');L.innerHTML='<div class="gtm">Chargement…</div>';
+  closeSoc();const L=document.getElementById('ggTopL');tp.classList.add('on');L.innerHTML='<div class="gtm">Chargement…</div>';
   if(!CG||!navigator.onLine){L.innerHTML='<div class="gtm">Classement indisponible hors connexion</div>';return}
   try{
    const {data,error}=await sb.rpc('vyro_game_top',{p_game:CG.id,p_limit:20});
@@ -10439,7 +10511,16 @@ html[data-forced="1"] #chatList .chat .r1 b,html[data-forced="1"] #chatList .cha
 #ggTopX{background:none;border:0;color:#fff;font-size:20px}
 .gtr{display:flex;align-items:center;gap:10px;padding:8px 6px;border-radius:10px;font-size:14px}.gtr.me{background:rgba(160,90,255,.25)}
 .gtn{width:26px;text-align:center}.gta{width:30px;height:30px;border-radius:50%;background:#3b2a5c;display:grid;place-items:center;overflow:hidden;flex:none;font-size:13px}.gta img{width:100%;height:100%;object-fit:cover}
-.gtt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.gtm{text-align:center;opacity:.7;padding:18px 0;font-size:14px}`;
+.gtt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.gtm{text-align:center;opacity:.7;padding:18px 0;font-size:14px}
+#ggSoc{position:absolute;z-index:7;left:0;right:0;bottom:0;max-height:75%;background:#15101f;color:#fff;border-radius:18px 18px 0 0;padding:14px 14px calc(env(safe-area-inset-bottom,0px) + 14px);display:none;overflow:auto}
+#ggSoc.on{display:flex;flex-direction:column}#ggSoc .gtb{display:flex;justify-content:space-between;align-items:center;font-size:16px;margin-bottom:8px}
+#ggSocX{background:none;border:0;color:#fff;font-size:20px;padding:0 4px}
+#ggSocB{overflow:auto;flex:1;min-height:80px}
+.gcm{display:flex;gap:10px;padding:8px 2px;align-items:flex-start}.gcm .gcb{flex:1;min-width:0}.gcm p{margin:2px 0 0;font-size:14px;word-break:break-word}.gcm small{opacity:.55;font-size:11.5px}.gcm b{font-size:13.5px}
+.gcd{background:none;border:0;color:#fff;opacity:.6;font-size:15px}
+#ggSocF{display:flex;gap:8px;margin-top:8px}#ggSocF[hidden]{display:none}#ggSocF input{flex:1;min-width:0;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#fff;border-radius:12px;padding:10px 12px;font-size:15px}
+#ggSocF button{border:0;border-radius:12px;background:#7c3aed;color:#fff;padding:0 14px;font-weight:600}
+.gin{border:0;border-radius:999px;background:#7c3aed;color:#fff;padding:6px 12px;font-size:12.5px;font-weight:600}.gin:disabled{opacity:.6}`;
  document.head.appendChild(gst);
  document.getElementById('ggX').onclick=()=>{back()};
  new MutationObserver(()=>{if(!gs.classList.contains('on')){const f=document.getElementById('ggFrame');if(f&&f.src&&f.getAttribute('src')!=='about:blank')f.src='about:blank'}}).observe(gs,{attributes:true,attributeFilter:['class']});
