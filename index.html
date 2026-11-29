@@ -5249,6 +5249,8 @@ const PLUS_PERKS=[
  ['<svg viewBox="-17 -13 34 28">'+vzBf('vzBf2',1.05)+'</svg>','Effets d’écran animés','Papillons, pétales, colombes, lucioles… dans ton onglet Chat'],
  ['<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="32" fill="none" stroke="url(#vzGold)" stroke-width="9"/><circle cx="50" cy="50" r="22" fill="#7c3aed" opacity=".55"/>'+vzSpark(80,22,1.5,1)+'</svg>','Cadres de photo animés','Couronne, ailes, roses… visibles par tous tes amis'],
  ['<svg viewBox="28 0 44 26">'+FRAMES[2].dec.split(vzSpark(70,6,.55,1))[0]+'</svg>','Badge VYRO Plus','Bientôt sur ton profil'],
+ ['<span style="font-size:24px">🎬</span>','Tous les salons animes gratuits','Regarde chaque salon payant sans rien débourser, tant que ton Plus est actif'],
+ ['<span style="font-size:24px">⬇️</span>','Téléchargements (offre 1 mois)','Garde films et épisodes dans l’appli et regarde-les sans connexion'],
  ['<svg viewBox="-10 -10 20 20">'+vzSpark(0,0,1.35,0)+'</svg>','Nouveautés régulières','De nouveaux effets et cadres rien que pour les abonnés']
 ];
 let plPick='1m',plBal=null,plBusy=false;
@@ -5265,7 +5267,7 @@ function renderPlus(){
  const hero=`<div class="plhero"><div class="plcrown">${crown}<i class="sp s1"></i><i class="sp s2"></i><i class="sp s3"></i></div><h2>VYRO <span>Plus</span></h2><p>${act?'Ton abonnement est actif jusqu’au '+esc(plusUntilTxt())+' ✨':'Rends ton VYRO unique : effets, cadres animés et plus encore.'}</p></div>`;
  const pl=PLUS_PLANS.find(x=>x.id===plPick)||PLUS_PLANS[1];
  const lack=Math.max(0,pl.price-plBal);
- const plans=`<div class="sec sm">${I('crown','fill')}${act?'Prolonger mon abonnement':'Choisis ton offre'}</div><div class="plplans">${PLUS_PLANS.map(p=>`<button type="button" class="plan ${p.id===pl.id?'cur':''}" data-plan="${p.id}">${p.tag?`<span class="plbadge">${p.tag}</span>`:''}<span class="pt">${p.name}</span><span class="pp">${plFmt(p.price)}<small>B</small></span><span class="pd">≈ ${Math.round(p.price/p.days)} BeeCoins / jour</span></button>`).join('')}</div>
+ const plans=`<div class="sec sm">${I('crown','fill')}${act?'Prolonger mon abonnement':'Choisis ton offre'}</div><div class="plplans">${PLUS_PLANS.map(p=>`<button type="button" class="plan ${p.id===pl.id?'cur':''}" data-plan="${p.id}">${p.tag?`<span class="plbadge">${p.tag}</span>`:''}<span class="pt">${p.name}</span><span class="pp">${plFmt(p.price)}<small>B</small></span><span class="pd">≈ ${Math.round(p.price/p.days)} BeeCoins / jour${p.id==='1m'?' · ⬇️ téléchargements':''}</span></button>`).join('')}</div>
   <div class="plbal"><span class="wcoin bcn"></span><div><small>Ton solde</small><b>${plFmt(plBal)} BeeCoins</b></div><button type="button" class="btn-o" id="plTop">Recharger</button></div>
   <div class="plcta"><button type="button" class="cta gold" id="plBuy" ${plBusy?'disabled':''}>${plBusy?'Paiement…':lack?`Il manque ${plFmt(lack)} BeeCoins · Recharger`:`${act?'Prolonger':'Devenir Plus'} · ${plFmt(pl.price)} BeeCoins`}</button><p class="muted plnote">Paiement unique, sans renouvellement automatique.${act?' Les jours s’ajoutent à ton abonnement actuel.':''}</p></div>`;
  const perks=`<div class="plperks">${PLUS_PERKS.map(([s,t,d])=>`<div><span class="pk">${s}</span><p><b>${t}</b>${d}</p></div>`).join('')}</div>`;
@@ -9500,7 +9502,9 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
   RM.busy=true;
   try{
    const {data,error}=await sb.rpc('vyro_rooms_list',{p_cat:null});
-   if(!error&&data){RM.list=data;RM.by={};data.forEach(r=>RM.by[r.id]=r);RM.ts=Date.now()}
+   if(!error&&data){
+    try{const pr=await sb.rpc('vyro_rooms_prices');const pm={};if(!pr.error&&Array.isArray(pr.data))pr.data.forEach(x=>pm[x.id]=+x.price);data.forEach(r=>r.price=pm[r.id]||0)}catch(e){}
+    RM.list=data;RM.by={};data.forEach(r=>RM.by[r.id]=r);RM.ts=Date.now()}
    if(!RM.canTs){const c=await sb.rpc('vyro_room_can_create');if(!c.error){RM.can=!!c.data;RM.canTs=1}}
    if(!error&&data)rmSave();
    /* tout le monde est dans le salon général */
@@ -9515,7 +9519,7 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
  /* ---------------- vue « Salons » ---------------- */
  function roomCard(r){
   const c=CN[r.category]||CN.general;
-  return `<div class="rmc${okImg(r.banner_url)?' hasbg':''}" data-rid="${r.id}"${okImg(r.banner_url)?` style="background-image:linear-gradient(90deg,rgba(8,4,20,.72),rgba(8,4,20,.3)),url('${esc(r.banner_url)}')"`:''}><span class="rme">${okImg(r.avatar_url)?imgTag(r.avatar_url):esc(r.emoji||c[2])}</span><div class="rmt"><b>${esc(r.name)}${r.official?'<i class="rmo" title="Officiel">✔</i>':''}</b><small>${esc(r.descr||c[1])}</small><span class="rmm">👥 ${r.members}${r.watching?'<em class="rml">● Séance en cours</em>':''}<em>${esc(c[1])}</em></span></div><button type="button" class="rmj" data-rj="${r.id}">Rejoindre</button></div>`;
+  return `<div class="rmc${okImg(r.banner_url)?' hasbg':''}" data-rid="${r.id}"${okImg(r.banner_url)?` style="background-image:linear-gradient(90deg,rgba(8,4,20,.72),rgba(8,4,20,.3)),url('${esc(r.banner_url)}')"`:''}><span class="rme">${okImg(r.avatar_url)?imgTag(r.avatar_url):esc(r.emoji||c[2])}</span><div class="rmt"><b>${esc(r.name)}${r.official?'<i class="rmo" title="Officiel">✔</i>':''}</b><small>${esc(r.descr||c[1])}</small><span class="rmm">👥 ${r.members}${r.watching?'<em class="rml">● Séance en cours</em>':''}<em>${esc(c[1])}</em>${r.price>0?'<em class="rmp">💎 '+r.price+' B · 30 j</em>':''}</span></div><button type="button" class="rmj" data-rj="${r.id}">Rejoindre</button></div>`;
  }
  function decorate(){
   const L=$('#chatList');if(!L||filter!=='group'||q)return;
@@ -9531,7 +9535,7 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
     if(a){a.classList.add('rmav');a.innerHTML=okImg(r.avatar_url)?imgTag(r.avatar_url):`<span>${esc(r.emoji)}</span>`}
     if(okImg(r.banner_url)&&!row.querySelector(':scope>.cbn')){row.classList.add('hasbn');row.insertAdjacentHTML('afterbegin','<div class="cbn bnart">'+imgTag(r.banner_url)+'</div>')}
     const lm=row.querySelector('.r1 b');
-    if(lm&&!lm.querySelector('.rmtag'))lm.insertAdjacentHTML('beforeend',`<i class="rmtag">${esc((CN[r.category]||CN.general)[1])}</i>${r.watching?'<i class="rmtag live">● LIVE</i>':''}`);
+    if(lm&&!lm.querySelector('.rmtag'))lm.insertAdjacentHTML('beforeend',`<i class="rmtag">${esc((CN[r.category]||CN.general)[1])}</i>${r.watching?'<i class="rmtag live">● LIVE</i>':''}${r.price>0?'<i class="rmtag">💎 '+r.price+'</i>':''}`);
    }
    mine.push(row);
   });
@@ -9689,7 +9693,7 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
   const IP=imgPickers(rl.avatar_url||r.avatar_url,rl.banner_url||r.banner_url);
   const s=openSheet(`${esc(r.emoji)} ${esc(r.name)}`,`
    <p class="rmdesc">${esc(r.descr||'')||'Pas de description.'}</p>
-   <p class="rmmeta">${esc(c[2])} ${esc(c[1])} · ${r.is_public?'🌍 Public':'🔒 Privé'}${rl.members?' · 👥 '+rl.members:''}</p>
+   <p class="rmmeta">${esc(c[2])} ${esc(c[1])} · ${r.is_public?'🌍 Public':'🔒 Privé'}${rl.members?' · 👥 '+rl.members:''}${W.acc&&W.acc.price>0?' · 💎 '+W.acc.price+' B / 30 j':''}</p>
    ${fr.length?`<div class="rcl">Inviter des amis</div><div class="rcf" id="ivF">${fr.map(f=>`<button type="button" data-u="${f.uid}">${esc(f.name)}</button>`).join('')}</div><button class="cta" id="ivGo" style="margin-top:10px">Inviter</button>`:''}
    ${RM.can?`${IP.html}<button class="cta" id="imGo" style="margin-top:10px">Enregistrer les images</button>`:''}
    ${r.category==='general'?'':'<button class="rmquit" id="rmQ">Quitter le salon</button>'}`);
@@ -9717,12 +9721,14 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
   <div class="wbox" id="wBox" hidden><div class="wscr" id="wScr"><div id="wv"></div><div class="wfl" id="wFl"></div><div class="wov" id="wOv" hidden><button type="button" id="wOvB">▶ Rejoindre la séance</button><small id="wOvT"></small></div></div>
   <div class="wbar"><div class="wti"><b id="wTi"></b><small id="wSb"></small></div><button type="button" id="wSync" title="Resynchroniser">⟳</button><button type="button" id="wChg">Changer</button><button type="button" id="wEnd">Terminer</button><button type="button" id="wMin" title="Réduire">▾</button></div>
   <div class="wrx" id="wRx">${['🔥','😂','😮','😭','👏','❤️'].map(e=>`<button type="button" data-rx="${e}">${e}</button>`).join('')}</div></div>
-  <div class="wact" id="wAct" hidden><button type="button" id="wAEv">🗓️ Programmer</button><button type="button" id="wAPo">📊 Sondage</button></div>
+  <div class="wlock" id="wLock" hidden><span>🔒</span><div class="wlt"><b>Salon payant</b><small id="wLockT"></small></div><button type="button" id="wLockB">S’abonner</button></div>
+  <div class="wpass" id="wPass" hidden><span>💎</span><div class="wlt"><small id="wPassT"></small></div><button type="button" id="wPassB">Renouveler</button></div>
+  <div class="wact" id="wAct" hidden><button type="button" id="wAInv">➕ Inviter</button><button type="button" id="wADl">⬇️ Télécharger</button></div>
   <div id="wEvs"></div><div id="wPoll"></div>`;
  $('#tMsgs').before(wp);
- const wno=document.createElement('div');wno.className='wonote';wno.id='wNote';wno.innerHTML='<span>🎬</span><div class="wlt"><b>Ici on regarde ensemble</b><small>Pas de discussion ici. Rappel avant chaque séance.</small></div><button type="button" id="wNoteGo">Discuter</button>';
- $('#tForm').before(wno);
- wno.querySelector('#wNoteGo').onclick=()=>{const g=(RM.list||[]).find(r=>r.category==='general'&&r.official)||(RM.list||[]).find(r=>r.category==='general');if(!g){toast('Salon général introuvable');return}try{back()}catch(e){}setTimeout(()=>openThread(g.id),60)};
+ const wc=document.createElement('div');wc.id='wChat';
+ wc.innerHTML='<div id="wcl"></div><form id="wcf" autocomplete="off"><input id="wci" maxlength="300" placeholder="Écris pendant la séance…" enterkeyhint="send"><button type="submit" id="wcb" aria-label="Envoyer">➤</button></form>';
+ wp.after(wc);
  const tw=document.createElement('button');tw.type='button';tw.className='ib';tw.id='tWatch';tw.hidden=true;tw.setAttribute('aria-label','Regarder ensemble');tw.textContent='🎬';
  $('#tMenu').before(tw);
 
@@ -9731,10 +9737,20 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
  const send=(ev,p)=>{if(W.ch)try{W.ch.send({type:'broadcast',event:ev,payload:Object.assign({uid:me.id},p||{})})}catch(e){}};
 
  function ui(){
-  const on=!!W.url,has=!!(W.room&&W.room.category==='anime');
+  const has=!!(W.room&&W.room.category==='anime'),ok=accOk(),lk=has&&!ok,on=!!W.url&&ok;
   wp.hidden=!has;tw.hidden=!has;
   try{$('#s-thread').classList.toggle('wonly',has)}catch(e){}
-  $('#wIdle').hidden=!(has&&!on);$('#wAct').hidden=!has;
+  if(lk&&W.joined){stopPlayer();W.joined=false}
+  $('#wIdle').hidden=!(has&&!on&&!lk);$('#wAct').hidden=!has||lk;
+  $('#wLock').hidden=!lk;
+  if(lk){const a=W.acc||{};$('#wLockT').textContent='💎 '+(a.price||'?')+' BeeCoins / 30 jours · gratuit avec VYRO Plus'}
+  const pass=has&&ok&&W.acc&&W.acc.price>0&&!W.acc.free;
+  $('#wPass').hidden=!pass;
+  if(pass){
+   const po=plusOn();$('#wPassB').hidden=po;
+   if(po)$('#wPassT').textContent='Inclus dans ton VYRO Plus';
+   else{const d=Math.max(0,Math.ceil((new Date(W.acc.until)-Date.now())/864e5));$('#wPassT').textContent='Abonné jusqu’au '+new Date(W.acc.until).toLocaleDateString('fr-FR',{day:'numeric',month:'short'})+' · '+d+' j restants'}
+  }
   $('#wLive').hidden=!(on&&!W.joined);
   $('#wBox').hidden=!(on&&W.joined);
   $('#wLt').textContent=W.title||'Vidéo partagée';
@@ -9744,11 +9760,293 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
   tw.classList.toggle('live',on);
   if(!on&&W.joined)stopPlayer(),W.joined=false,$('#wBox').hidden=true;
   setSub();
+  cmSync();
  }
  function setSub(){
   let n=1;try{n=Math.max(1,Object.keys(W.ch.presenceState()).length)}catch(e){}
   $('#wSb').textContent=`👥 ${n} en train de regarder${W.room&&W.room.is_public&&!canCtl()?' · l’hôte contrôle':''}`;
  }
+
+ /* --- salon payant : abonnement 30 jours en BeeCoins --- */
+ const plusOn=()=>{try{if(PLUS&&PLUS.active&&PLUS.until&&new Date(PLUS.until)>Date.now())return true}catch(e){}const a=W.acc;return !!(a&&a.plus_until&&new Date(a.plus_until)>Date.now())};
+ const accOk=()=>{const a=W.acc;if(!a)return true;if(a.price===0||a.free)return true;if(plusOn())return true;return !!(a.until&&new Date(a.until)>Date.now())};
+ async function loadAccess(id){
+  const K='vyro_racc_'+id;
+  try{const c=JSON.parse(localStorage.getItem(K)||'null');if(c&&W.room&&W.room.id===id&&!W.acc){W.acc=c;ui()}}catch(e){}
+  try{
+   const {data,error}=await sb.rpc('vyro_room_access',{p_id:id});
+   if(error||!data||!W.room||W.room.id!==id)return;
+   W.acc=data;try{localStorage.setItem(K,JSON.stringify(data))}catch(e){}
+   ui();
+  }catch(e){}
+ }
+ function accTick(){const a=W.acc;if(a&&a.price>0&&!a.free&&a.until&&new Date(a.until)<=Date.now()&&!a.exp){a.exp=1;ui();toast('Ton abonnement au salon a expiré')}}
+ function paySheet(){
+  const r=W.room,a=W.acc;if(!r||!a||!(a.price>0))return;
+  const left=a.until?Math.max(0,Math.ceil((new Date(a.until)-Date.now())/864e5)):0,act=accOk(),enough=(+a.balance||0)>=a.price;
+  const s=openSheet(`${esc(r.emoji)} ${esc(r.name)}`,`
+   <p class="rmdesc">Ce salon est payant : <b>${a.price} BeeCoins</b> pour <b>30 jours</b> d’accès aux films et épisodes, aux séances et au chat en direct. Un renouvellement s’ajoute à la durée qu’il te reste.</p>
+   <p class="rmmeta">Ton solde : <b>${+a.balance||0}</b> BeeCoins${act&&left?' · abonnement actif : '+left+' j restants':''}</p>
+   <button class="cta" id="payGo" style="margin-top:10px">${act?'Renouveler':'S’abonner'} · ${a.price} BeeCoins</button>
+   <button type="button" class="rmquit" id="payPlus" style="margin-top:8px">✨ Gratuit avec VYRO Plus · voir les offres</button>
+   ${enough?'':'<p class="rmnote">Solde insuffisant : recharge tes BeeCoins dans Mon portefeuille.</p><button type="button" class="rmquit" id="payWal">Ouvrir mon portefeuille</button>'}`);
+  s.querySelector('#payPlus').onclick=()=>{closeSheet();try{openPlus()}catch(e){}};
+  const w=s.querySelector('#payWal');if(w)w.onclick=()=>{closeSheet();try{sheetWallet()}catch(e){}};
+  s.querySelector('#payGo').onclick=async ev=>{
+   const go=ev.currentTarget;if(!enough){toast('Solde BeeCoins insuffisant');return}
+   go.disabled=true;go.textContent='Paiement…';
+   const {data,error}=await sb.rpc('vyro_room_pass_buy',{p_id:r.id});
+   if(error){
+    go.disabled=false;go.textContent=(act?'Renouveler':'S’abonner')+' · '+a.price+' BeeCoins';
+    const m=error.message||'';
+    toast(/solde_insuffisant/.test(m)?'Solde BeeCoins insuffisant':/trop_long/.test(m)?'Tu es déjà abonné pour plus de 60 jours':/gratuit/.test(m)?'Ce salon est devenu gratuit':/inclus_plus/.test(m)?'Inclus dans ton VYRO Plus : rien à payer':'Paiement impossible pour le moment');
+    if(/gratuit|inclus_plus/.test(m))loadAccess(r.id);
+    return;
+   }
+   W.acc=data;try{localStorage.setItem('vyro_racc_'+r.id,JSON.stringify(data))}catch(e){}
+   try{if(typeof plSetBal==='function')plSetBal(+data.balance)}catch(e){}
+   closeSheet();toast('Abonnement activé ✅ 30 jours');
+   if(cur&&cur.id===r.id)roomOpen(r.id);
+  };
+ }
+ $('#wLockB').onclick=paySheet;$('#wPassB').onclick=paySheet;
+
+ /* --- chat en direct pendant la séance --- */
+ const CM={on:false,id:null,url:null,last:0,seen:new Set(),ch:null,tm:0,busy:false,again:false,del:null};
+ function cmAdd(rows){
+  const box=$('#wcl');if(!box||!rows.length)return;
+  const near=box.scrollHeight-box.scrollTop-box.clientHeight<90;
+  let n=0;
+  rows.forEach(m=>{
+   if(CM.seen.has(m.id))return;CM.seen.add(m.id);if(m.id>CM.last)CM.last=m.id;n++;
+   const d=document.createElement('div');d.className='wcm'+(m.user_id===me.id?' wmine':'');d.dataset.id=m.id;
+   d.innerHTML='<b></b><span></span>'+((m.user_id===me.id||(W.room&&W.room.is_admin))?'<i class="wcx" data-cmdel="'+m.id+'" aria-label="Supprimer">×</i>':'');
+   d.firstChild.textContent=(m.name||'Membre')+' ';d.querySelector('span').textContent=m.body;
+   box.appendChild(d);
+  });
+  if(n){while(box.children.length>150)box.removeChild(box.firstChild);if(near||rows.length>1)box.scrollTop=box.scrollHeight}
+  const e=box.querySelector('.wce');if(e&&box.querySelector('.wcm'))e.remove();
+ }
+ async function cmFetch(){
+  if(!CM.on||!CM.id)return;
+  if(CM.busy){CM.again=true;return}
+  CM.busy=true;const id=CM.id;
+  try{
+   const {data,error}=await sb.rpc('vyro_watch_chat_list',{p_id:id,p_after:CM.last});
+   if(!error&&Array.isArray(data)&&CM.on&&CM.id===id)cmAdd(data);
+  }catch(e){}
+  CM.busy=false;if(CM.again){CM.again=false;cmFetch()}
+ }
+ function cmStart(){
+  cmStop();
+  if(!W.room)return;
+  CM.on=true;CM.id=W.room.id;CM.url=W.url;CM.last=0;CM.seen=new Set();
+  const box=$('#wcl');box.innerHTML='<p class="wce">Écris le premier message 👋</p>';
+  cmFetch();
+  try{
+   const id=CM.id,ch=sb.channel('wchat:'+id).on('postgres_changes',{event:'INSERT',schema:'public',table:'vyro_watch_chat',filter:'conversation_id=eq.'+id},()=>cmFetch());
+   ch.subscribe();CM.ch=ch;
+  }catch(e){CM.ch=null}
+  CM.tm=setInterval(cmFetch,7000);
+ }
+ function cmStop(){
+  CM.on=false;clearInterval(CM.tm);CM.tm=0;
+  if(CM.ch){try{sb.removeChannel(CM.ch)}catch(e){}CM.ch=null}
+ }
+ function cmSync(){
+  const want=!!(W.room&&W.room.category==='anime'&&W.url&&W.joined&&accOk());
+  try{$('#s-thread').classList.toggle('wchat',want)}catch(e){}
+  if(want&&(!CM.on||CM.id!==W.room.id||CM.url!==W.url))cmStart();
+  if(!want&&CM.on)cmStop();
+ }
+ $('#wcf').onsubmit=async e=>{
+  e.preventDefault();
+  const i=$('#wci'),t=i.value.trim();if(!t||!W.room||CM.sending)return;
+  if(!navigator.onLine){toast('Pas de connexion');return}
+  CM.sending=true;const b=$('#wcb');b.disabled=true;
+  const {error}=await sb.rpc('vyro_watch_say',{p_id:W.room.id,p_body:t});
+  CM.sending=false;b.disabled=false;
+  if(error){
+   const m=error.message||'';
+   toast(/trop_vite/.test(m)?'Doucement 🙂 trop de messages d’un coup':/no_session/.test(m)?'Aucune séance en cours':/pass_required/.test(m)?'Abonnement requis pour écrire':'Message non envoyé');
+   if(/pass_required/.test(m))loadAccess(W.room.id);
+   return;
+  }
+  i.value='';i.focus();cmFetch();
+ };
+ $('#wcl').onclick=async e=>{
+  const x=e.target.closest('[data-cmdel]');if(!x)return;
+  const row=x.closest('.wcm');
+  const {error}=await sb.rpc('vyro_watch_del',{p_msg:+x.dataset.cmdel});
+  if(error){toast('Suppression impossible');return}
+  if(row)row.remove();
+ };
+
+ /* --- téléchargements (VYRO Plus 1 mois) : fichiers gardés dans l'appli --- */
+ const DL={q:[],cur:null,ab:null,prog:{},run:false,err:{}};
+ const dlKey=()=>'vyro_dl_'+(me&&me.id||'x');
+ const dlMeta=()=>{try{return JSON.parse(localStorage.getItem(dlKey())||'{}')}catch(e){return {}}};
+ const dlSave=o=>{try{localStorage.setItem(dlKey(),JSON.stringify(o))}catch(e){}};
+ const dlSupported=()=>!!(navigator.storage&&navigator.storage.getDirectory&&window.FileSystemFileHandle&&FileSystemFileHandle.prototype.createWritable);
+ const dlName=id=>(me&&me.id?me.id.slice(0,8):'x')+'_'+id+'.bin';
+ async function dlDir(){const r=await navigator.storage.getDirectory();return r.getDirectoryHandle('vyro_dl',{create:true})}
+ function dlUntil(){
+  let u=null,d=null;
+  try{if(PLUS&&PLUS.until){u=PLUS.until;d=PLUS.dl_until}}catch(e){}
+  if(!u&&W.acc&&W.acc.plus_until){u=W.acc.plus_until;d=W.acc.dl_until}
+  try{
+   if(u)localStorage.setItem('vyro_plc_'+me.id,JSON.stringify({u,d}));
+   else{const c=JSON.parse(localStorage.getItem('vyro_plc_'+me.id)||'null');if(c){u=c.u;d=c.d}}
+  }catch(e){}
+  return {u,d};
+ }
+ const dlOk=()=>{const {u,d}=dlUntil();return !!(u&&d&&new Date(u)>Date.now()&&new Date(d)>Date.now())};
+ const dlMB=n=>n>=1073741824?(n/1073741824).toFixed(1)+' Go':Math.max(1,Math.round(n/1048576))+' Mo';
+ async function dlRun(it){
+  const meta=dlMeta();
+  const m=meta[it.id]||(meta[it.id]={title:it.title,label:it.label,room:it.room,rname:it.rname,size:0,total:0,done:false,mime:'',at:Date.now()});
+  const dir=await dlDir(),fh=await dir.getFileHandle(dlName(it.id),{create:true});
+  let pos=(await fh.getFile()).size,total=m.total||0;
+  if(m.done&&total&&pos===total)return;
+  if(pos>total&&total)pos=0;
+  m.done=false;dlSave(meta);
+  const CH=6*1048576;DL.ab=new AbortController();
+  while(true){
+   if(total&&pos>=total)break;
+   const to=total?Math.min(pos+CH-1,total-1):pos+CH-1;
+   let r,tries=0;
+   for(;;){
+    try{
+     r=await fetch(it.url,{headers:{Range:'bytes='+pos+'-'+to},signal:DL.ab.signal});
+     if(r.status===206)break;
+     throw new Error('http'+r.status);
+    }catch(e){if(e&&e.name==='AbortError')throw e;if(++tries>5)throw e;await new Promise(z=>setTimeout(z,1500*tries))}
+   }
+   const cr=/\/(\d+)$/.exec(r.headers.get('content-range')||'');if(cr)total=+cr[1];
+   if(!m.mime)m.mime=(r.headers.get('content-type')||'video/mp4').split(';')[0];
+   if(pos===0&&total){const est=navigator.storage.estimate?await navigator.storage.estimate():null;if(est&&est.quota&&est.usage+total>est.quota*0.95){const e=new Error('space');throw e}}
+   const buf=new Uint8Array(await r.arrayBuffer());
+   if(!buf.length)break;
+   const w=await fh.createWritable({keepExistingData:true});await w.seek(pos);await w.write(buf);await w.close();
+   pos+=buf.length;m.size=pos;m.total=total;DL.prog[it.id]=total?pos/total:0;dlSave(meta);dlPaint(it.id);
+  }
+  m.done=true;m.size=pos;m.total=total||pos;dlSave(meta);delete DL.prog[it.id];
+ }
+ async function dlPump(){
+  if(DL.run)return;DL.run=true;
+  while(DL.q.length){
+   const it=DL.q[0];DL.cur=it.id;dlPaint(it.id);
+   try{await dlRun(it);toast('Téléchargé ✅ '+(it.label||it.title))}
+   catch(e){
+    const m=String(e&&e.message||'');
+    if(!(e&&e.name==='AbortError')){DL.err[it.id]=1;toast(m==='space'?'Pas assez d’espace sur le téléphone':'Téléchargement interrompu · touche pour reprendre')}
+   }
+   DL.q.shift();DL.cur=null;dlPaint(it.id);
+  }
+  DL.run=false;DL.ab=null;
+ }
+ function dlGet(mid){
+  if(!dlOk()){dlSheet();return}
+  if(!dlSupported()){toast('Téléchargement non pris en charge sur cet appareil');return}
+  if(!navigator.onLine){toast('Pas de connexion');return}
+  const m=W.media.find(x=>x.id===mid);if(!m||DL.q.some(x=>x.id===mid))return;
+  delete DL.err[mid];
+  DL.q.push({id:mid,url:m.url,title:m.title,label:mediaLabel(m),room:W.room.id,rname:W.room.name});
+  dlPaint(mid);dlPump();
+ }
+ function dlStop(mid){
+  const i=DL.q.findIndex(x=>x.id===mid);if(i<0)return;
+  if(DL.cur===mid&&DL.ab)DL.ab.abort();else DL.q.splice(i,1);
+  dlPaint(mid);
+ }
+ async function dlDel(mid){
+  dlStop(mid);
+  try{const d=await dlDir();await d.removeEntry(dlName(mid))}catch(e){}
+  const meta=dlMeta();delete meta[mid];dlSave(meta);delete DL.prog[mid];dlPaint(mid);dlFoot();
+ }
+ async function dlPlay(mid){
+  const m=dlMeta()[mid];if(!m||!m.done)return;
+  try{
+   const d=await dlDir(),fh=await d.getFileHandle(dlName(mid)),f=await fh.getFile();
+   const url=URL.createObjectURL(f.slice(0,f.size,m.mime||'video/mp4'));
+   const o=document.createElement('div');o.id='dlPlayer';
+   o.innerHTML='<video controls autoplay playsinline></video><button type="button" aria-label="Fermer">✕</button><p></p>';
+   o.querySelector('p').textContent=m.label||m.title||'';
+   const v=o.querySelector('video');v.src=url;
+   const close=()=>{try{v.pause();v.removeAttribute('src');v.load()}catch(e){}URL.revokeObjectURL(url);o.remove()};
+   o.querySelector('button').onclick=close;
+   v.onerror=()=>{toast('Lecture impossible : format non pris en charge');close()};
+   document.body.appendChild(o);
+  }catch(e){toast('Fichier introuvable : télécharge-le à nouveau');dlDel(mid)}
+ }
+ function dlRowHTML(m){
+  const meta=dlMeta()[m.id]||null,q=DL.q.some(x=>x.id===m.id),pr=DL.prog[m.id];
+  let st='',btn='';
+  if(meta&&meta.done){st=dlMB(meta.size)+' · dans l’appli';btn='<button type="button" class="dlb ok" data-a="play">▶</button><button type="button" class="dlb" data-a="del" aria-label="Supprimer">🗑</button>'}
+  else if(q){st=DL.cur===m.id?('Téléchargement… '+Math.round((pr||0)*100)+'%'):'En attente…';btn='<button type="button" class="dlb" data-a="stop">✕</button>'}
+  else if(meta&&meta.size>0){st='Interrompu · '+Math.round((meta.total?meta.size/meta.total:0)*100)+'%';btn='<button type="button" class="dlb" data-a="get">⬇ Reprendre</button><button type="button" class="dlb" data-a="del" aria-label="Supprimer">🗑</button>'}
+  else{st=DL.err[m.id]?'Échec · réessaie':'';btn='<button type="button" class="dlb" data-a="get">⬇</button>'}
+  const bar=q&&DL.cur===m.id?'<i class="dlbar"><u style="width:'+Math.round((pr||0)*100)+'%"></u></i>':'';
+  return '<span class="mdn">'+(m.episode!=null?m.episode:'🎬')+'</span><span class="mdt">'+esc(m.title)+(st?'<small class="dls">'+esc(st)+'</small>':'')+bar+'</span><span class="dla">'+btn+'</span>';
+ }
+ function dlPaint(mid){
+  const row=document.querySelector('#dlBox [data-dr="'+mid+'"]');
+  if(row&&W.media){const m=W.media.find(x=>x.id===mid);if(m)row.innerHTML=dlRowHTML(m)}
+  dlFoot();
+ }
+ function dlFoot(){
+  const f=document.getElementById('dlFoot');if(!f)return;
+  const meta=dlMeta();let n=0,t=0;Object.keys(meta).forEach(k=>{if(meta[k].done){n++;t+=meta[k].size}});
+  f.textContent=n?('💾 '+n+' téléchargé'+(n>1?'s':'')+' · '+dlMB(t)+' utilisés sur ce téléphone'):'';
+ }
+ function dlSheet(){
+  const r=W.room;if(!r)return;
+  const ok=dlOk(),meta=dlMeta();
+  const mine=(W.media||[]).filter(m=>meta[m.id]&&meta[m.id].size>0);
+  const list=(ok?(W.media||[]):mine);
+  const s=openSheet('⬇️ '+esc(r.name),`
+   ${ok?`<p class="rmdesc">Télécharge des épisodes pour les regarder sans connexion, depuis l’appli. Les fichiers pèsent souvent plusieurs centaines de Mo : utilise le Wi-Fi.</p>`
+    :`<p class="rmdesc">🔒 Télécharger de nouveaux épisodes est réservé aux abonnés <b>VYRO Plus 1 mois</b>.${mine.length?' Tes téléchargements restent lisibles.':''}</p><button type="button" class="cta" id="dlPlus">✨ Voir VYRO Plus</button>`}
+   ${list.length?`<div class="mdbox" id="dlBox">${list.map(m=>'<div class="mdep dlrow" data-dr="'+esc(m.id)+'">'+dlRowHTML(m)+'</div>').join('')}</div>`:(ok?'<p class="rmnote">Aucun épisode dans ce salon pour l’instant.</p>':'')}
+   <p class="rmnote" id="dlFoot"></p>`);
+  const pb=s.querySelector('#dlPlus');if(pb)pb.onclick=()=>{closeSheet();try{openPlus()}catch(e){}};
+  const box=s.querySelector('#dlBox');
+  if(box)box.onclick=ev=>{
+   const b=ev.target.closest('[data-a]');if(!b)return;
+   const mid=b.closest('[data-dr]').dataset.dr,a=b.dataset.a;
+   if(a==='get')dlGet(mid);else if(a==='stop')dlStop(mid);else if(a==='play')dlPlay(mid);
+   else if(a==='del'&&confirm('Supprimer ce téléchargement du téléphone ?'))dlDel(mid);
+  };
+  dlFoot();
+ }
+ $('#wADl').onclick=()=>{if(W.room)dlSheet()};
+
+ /* --- invitation : amis avec VYRO Plus --- */
+ async function invSheet(){
+  if(!cur||!W.room)return;
+  const r=W.room,fr=friendsList();
+  const s=openSheet('➕ Inviter à regarder',`<p class="rmdesc">Invite tes amis qui ont <b>VYRO Plus</b> : le salon est gratuit pour eux. Ils reçoivent ton invitation en message.</p><div id="ivBox"><p class="rmnote">Chargement…</p></div>`);
+  let plus=new Set();
+  try{const {data,error}=await sb.rpc('vyro_plus_flags',{p_ids:fr.map(f=>f.uid)});if(!error&&Array.isArray(data))plus=new Set(data)}catch(e){}
+  const list=fr.filter(f=>plus.has(f.uid)),hid=fr.length-list.length;
+  const box=s.querySelector('#ivBox');
+  if(!box)return;
+  if(!list.length){box.innerHTML='<p class="rmnote">'+(fr.length?'Aucun de tes amis n’a VYRO Plus pour l’instant.':'Tu n’as pas encore d’amis dans VYRO.')+'</p><p class="rmnote">Tu peux aussi inviter tous tes amis depuis le menu ⋮ du salon.</p>';return}
+  box.innerHTML='<div class="rcf" id="ivF2">'+list.map(f=>'<button type="button" data-u="'+esc(f.uid)+'">'+esc(f.name)+'</button>').join('')+'</div>'+(hid>0?'<p class="rmnote">'+hid+' ami'+(hid>1?'s':'')+' sans VYRO Plus non affiché'+(hid>1?'s':'')+'.</p>':'')+'<button class="cta" id="ivGo2" style="margin-top:10px">Inviter</button>';
+  const pick=new Set();
+  box.querySelector('#ivF2').onclick=e=>{const b=e.target.closest('[data-u]');if(!b)return;const u=b.dataset.u;pick.has(u)?pick.delete(u):pick.add(u);b.classList.toggle('cur',pick.has(u))};
+  const g=box.querySelector('#ivGo2');
+  g.onclick=async()=>{
+   if(!pick.size){toast('Choisis au moins un ami');return}
+   g.disabled=true;
+   const {error}=await sb.rpc('vyro_room_invite',{p_id:r.id,p_users:[...pick]});
+   if(error){g.disabled=false;toast('Invitation impossible');return}
+   const t='🎬 '+(me.display_name||me.username||'Un ami')+' t’invite à regarder « '+r.name+' »'+(W.title?' · '+W.title:'')+'. Ouvre l’onglet Salons pour nous rejoindre !';
+   for(const u of pick){const c=chats.find(x=>x.type!=='group'&&x.uid===u);if(c)try{await postMsg(c.id,t)}catch(e){}}
+   closeSheet();toast(pick.size+' invitation'+(pick.size>1?'s':'')+' envoyée'+(pick.size>1?'s':'')+' ✅');loadRooms(true);
+  };
+ }
+ $('#wAInv').onclick=()=>invSheet();
 
  /* --- lecteur --- */
  function stopPlayer(){
@@ -9885,7 +10183,6 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
    try{Promise.resolve(postMsg(cur.id,'🗓️ Séance programmée : '+t+' — '+fmtWhen(dt)+(rp?' (chaque semaine)':''))).catch(()=>{})}catch(e){}
   };
  }
- $('#wAEv').onclick=evSheet;
 
  /* --- sondage --- */
  function renderPoll(){
@@ -9916,7 +10213,6 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
    closeSheet();send('ev');loadPoll();
   };
  }
- $('#wAPo').onclick=pollSheet;
 
  /* --- réactions en direct --- */
  function floatRx(e){
@@ -9949,7 +10245,7 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
  function closeChan(){if(W.ch){try{sb.removeChannel(W.ch)}catch(e){}W.ch=null}}
 
  /* --- actions --- */
- function join(){if(!W.url)return;W.joined=true;ui();loadSource()}
+ function join(){if(!W.url||!accOk())return;W.joined=true;ui();loadSource()}
  $('#wLj').onclick=join;
  $('#wIdB').onclick=()=>startSheet(false);
  $('#wMin').onclick=()=>{stopPlayer();W.joined=false;ui()};
@@ -9963,6 +10259,7 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
  $('#wChg').onclick=()=>startSheet(true);
  tw.onclick=()=>{
   if(!W.room)return;
+  if(!accOk()){paySheet();return}
   if(W.url){if(!W.joined)join();else{stopPlayer();W.joined=false;ui()}return}
   startSheet(false);
  };
@@ -9984,8 +10281,9 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
   return ks.map(k=>(multi?'<div class="mdss">Saison '+k+'</div>':'')+by[k].map(m=>'<button type="button" class="mdep" data-mid="'+esc(m.id)+'"><span class="mdn">'+(m.episode!=null?m.episode:'▶')+'</span><span class="mdt">'+esc(m.title)+'</span><span class="mdp">▶</span></button>').join('')).join('');
  }
  async function launch(u,title,pre,sheetBtn){
+  if(!accOk()){closeSheet();paySheet();return false}
   const {error}=await sb.rpc('vyro_room_watch_set',{p_id:cur.id,p_url:u,p_title:title});
-  if(error){if(sheetBtn)sheetBtn.disabled=false;toast(/not_host/.test(error.message||'')?'Une séance est déjà en cours (seul l’hôte peut la changer)':'Lien refusé');return false}
+  if(error){if(sheetBtn)sheetBtn.disabled=false;toast(/pass_required/.test(error.message||'')?'Abonnement requis':/not_host/.test(error.message||'')?'Une séance est déjà en cours (seul l’hôte peut la changer)':'Lien refusé');return false}
   closeSheet();
   const had=!!W.url;
   W.url=u;W.title=title;W.host=me.id;W.room.watch_url=u;
@@ -10037,7 +10335,7 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
   if(!r){W.room=null;ui();return}
   try{salonHead(r)}catch(e){}
   W.room=r;W.url=r.watch_url||'';W.title=r.watch_title||'';W.host=r.watch_host||null;
-  openChan(id);ui();loadEvents();loadPoll();loadRoomMedia(id);clearInterval(W.tm);W.tm=setInterval(renderEvs,30000);
+  openChan(id);ui();loadAccess(id);loadEvents();loadPoll();loadRoomMedia(id);clearInterval(W.tm);W.tm=setInterval(()=>{renderEvs();accTick()},30000);
  }
  const _ot=openThread;
  openThread=function(id){
@@ -10048,7 +10346,7 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
   }catch(e){}
   return p;
  };
- function wpReset(){clearInterval(W.tm);W.evs=[];W.pl=null;W.nt={};renderEvs();renderPoll();stopPlayer();closeChan();W.room=null;W.url='';W.title='';W.host=null;W.joined=false;W.last=null;ui()}
+ function wpReset(){clearInterval(W.tm);cmStop();W.acc=null;W.evs=[];W.pl=null;W.nt={};renderEvs();renderPoll();stopPlayer();closeChan();W.room=null;W.url='';W.title='';W.host=null;W.joined=false;W.last=null;ui()}
  const _sbd=sendBody;
  sendBody=function(t,c){const x=c||cur;if(x&&x.type==='group'){const rr=RM.by[x.id];if((rr&&rr.category==='anime')||(W.room&&W.room.id===x.id&&W.room.category==='anime')){toast('Dans ce salon, on regarde ensemble : la discussion est dans Otaku Niger');return Promise.resolve(false)}}return _sbd.apply(this,arguments)};
  const _lt=leaveThread;
@@ -10190,6 +10488,36 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
  .wbar button{flex:none;border:1px solid var(--line);background:transparent;color:var(--text);border-radius:10px;padding:6px 10px;font-size:13px;font-weight:600}
  .wbar #wEnd{color:#e23b3b;border-color:rgba(239,68,68,.35)}
  .wbar[hidden],.wbox[hidden],.wlive[hidden]{display:none!important}
+ .wlock,.wpass{display:flex;align-items:center;gap:10px;padding:9px 14px;border-bottom:1px solid var(--line)}
+ .wlock{background:rgba(124,58,237,.10)}.wpass{background:rgba(124,58,237,.06);padding:5px 14px}
+ .wlock>span{font-size:22px}.wpass>span{font-size:16px}
+ .wlock button,.wpass button{border:0;background:#7c3aed;color:#fff;font-weight:700;border-radius:999px;padding:8px 16px;font-size:14px}
+ .wpass button{background:transparent;color:#7c3aed;border:1px solid rgba(124,58,237,.4);padding:4px 12px;font-size:12.5px}
+ .wlock[hidden],.wpass[hidden]{display:none!important}
+ .rmm .rmp{background:rgba(124,58,237,.16)!important;color:#7c3aed!important}
+ #wChat{display:none;flex:1;min-height:0;flex-direction:column;background:var(--card);border-top:1px solid var(--line)}
+ #s-thread.wchat #wChat{display:flex}
+ #s-thread.wchat #tMsgs,#s-thread.wchat #wNote{display:none!important}
+ #wcl{flex:1;min-height:70px;overflow-y:auto;padding:8px 12px;display:flex;flex-direction:column;gap:5px;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+ .wcm{font-size:14.5px;line-height:1.35;word-break:break-word;color:var(--text);position:relative;padding-right:18px}
+ .wcm b{color:#2f6df6;font-weight:700}.wcm.wmine b{color:#7c3aed}
+ .wcm .wcx{position:absolute;right:0;top:0;font-style:normal;color:var(--muted);opacity:.55;padding:0 4px;font-size:16px;line-height:1.2}
+ .wce{margin:auto;color:var(--muted);font-size:13px;text-align:center}
+ #wcf{display:flex;gap:8px;padding:8px 10px calc(env(safe-area-inset-bottom) + 8px);border-top:1px solid var(--line)}
+ #wcf input{flex:1;min-width:0;border:1px solid var(--line);background:transparent;color:var(--text);border-radius:20px;padding:10px 14px;font-size:15px}
+ #wcf button{border:0;background:#2f6df6;color:#fff;font-weight:700;border-radius:20px;padding:0 16px;font-size:16px}
+ #wcf button:disabled{opacity:.5}
+ #s-thread.wchat .wscr{max-height:30vh}
+ .dlrow{cursor:default}.dlrow .mdt{display:flex;flex-direction:column;gap:2px;min-width:0}
+ .dlrow .dls{color:var(--muted);font-size:12px}
+ .dlrow .dla{display:flex;gap:6px;flex:none}
+ .dlb{border:1px solid var(--line);background:transparent;color:var(--text);border-radius:999px;padding:6px 12px;font-size:14px;font-weight:600}
+ .dlb.ok{background:#2f6df6;border-color:#2f6df6;color:#fff}
+ .dlbar{display:block;height:4px;border-radius:2px;background:var(--line);overflow:hidden;margin-top:3px}.dlbar u{display:block;height:100%;background:#2f6df6;text-decoration:none}
+ #dlPlayer{position:fixed;inset:0;z-index:9999;background:#000;display:flex;flex-direction:column;justify-content:center}
+ #dlPlayer video{width:100%;max-height:100%;background:#000}
+ #dlPlayer button{position:absolute;top:calc(env(safe-area-inset-top) + 10px);right:12px;border:0;background:rgba(0,0,0,.55);color:#fff;width:38px;height:38px;border-radius:50%;font-size:18px}
+ #dlPlayer p{position:absolute;left:14px;right:60px;top:calc(env(safe-area-inset-top) + 18px);margin:0;color:#fff;font-size:14px;text-shadow:0 1px 3px #000}
  `;
  const st=document.createElement('style');st.textContent=css;document.head.appendChild(st);
 

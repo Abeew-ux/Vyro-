@@ -1,5 +1,5 @@
 /* VYRO — service worker : démarrage rapide, hors-ligne de base, clic sur une notification */
-const V = 'vyro-v82';
+const V = 'vyro-v84';
 const LIB = 'vyro-lib';
 const IMG = 'vyro-img';
 const LIBS = ['cdn.jsdelivr.net'];
