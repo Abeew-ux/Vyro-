@@ -4445,7 +4445,7 @@ $('#tAtt').onclick=()=>{if(!MEDIA_URL){toast('Envoi de médias indisponible');re
 $('#tFile').onchange=async e=>{
  const f=e.target.files[0];e.target.value='';if(!f||!cur)return;
  try{
-  if(String(f.type).startsWith('image/'))await sendChatMedia('image',await fitJpeg(f,1280,1280),'photo.jpg');
+  if(String(f.type).startsWith('image/'))await sendChatMedia('image',await fitJpeg(f,1280,1280,.78),'photo.jpg');
   else if(String(f.type).startsWith('video/')){
    if(f.size>25000000){toast('Vidéo trop lourde ('+(f.size/1048576).toFixed(1)+' Mo). Maximum : 25 Mo.');return}
    await sendChatMedia('video',f,f.name||'video.mp4',await vidDur(f));
@@ -9864,9 +9864,12 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
    <p class="rmdesc">Choisis le jour et l’heure : le salon est prévenu par un message, et la séance s’affiche ici avec un compte à rebours.</p>
    <label class="fld">Titre<input id="evT" maxlength="60" placeholder="ex : One Piece, épisodes 1 à 3"></label>
    <label class="fld">Date et heure<input id="evD" type="datetime-local" value="${def}"></label>
+   ${W.media&&W.media.length?`<label class="fld">Épisode du salon (facultatif)<select id="evM"><option value="">— Choisir —</option>${W.media.map(m=>'<option value="'+esc(m.id)+'">'+esc(mediaLabel(m))+'</option>').join('')}</select></label>`:''}
    <label class="fld">Lien de la vidéo (facultatif, tu pourras l’ajouter au moment de lancer)<input id="evU" type="url" inputmode="url" placeholder="https://youtu.be/…" autocomplete="off"></label>
    <label style="display:flex;align-items:center;gap:10px;margin:12px 2px 2px;font-size:14px"><input id="evR" type="checkbox" style="width:20px;height:20px"> 🔁 Chaque semaine, même jour et même heure</label>
    <button class="cta" id="evGo" style="margin-top:10px">Programmer</button>`);
+  const evM=s.querySelector('#evM');
+  if(evM)evM.onchange=()=>{const m=W.media.find(x=>x.id===evM.value);if(!m)return;s.querySelector('#evU').value=m.url;const T=s.querySelector('#evT');if(!T.value.trim())T.value=mediaLabel(m)};
   s.querySelector('#evGo').onclick=async ev=>{
    const t=s.querySelector('#evT').value.trim(),dv=s.querySelector('#evD').value;let u=s.querySelector('#evU').value.trim();
    if(t.length<1){toast('Donne un titre à la séance');return}
@@ -9963,30 +9966,60 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
   if(W.url){if(!W.joined)join();else{stopPlayer();W.joined=false;ui()}return}
   startSheet(false);
  };
+ /* --- médiathèque du salon : épisodes / films ajoutés depuis l'admin --- */
+ W.media=[];
+ async function loadRoomMedia(id){
+  const K='vyro_rmed_'+id;
+  try{const c=JSON.parse(localStorage.getItem(K)||'null');if(c&&W.room&&W.room.id===id)W.media=c}catch(e){}
+  try{
+   const {data,error}=await sb.rpc('vyro_room_media_list',{p_id:id});
+   if(!error&&Array.isArray(data)){W.media=data;try{localStorage.setItem(K,JSON.stringify(data))}catch(e){}}
+  }catch(e){}
+ }
+ const mediaLabel=m=>m.episode!=null?'Ép. '+m.episode+' · '+m.title:m.title;
+ function mediaListHTML(){
+  const by={};W.media.forEach(m=>{(by[m.season]=by[m.season]||[]).push(m)});
+  const ks=Object.keys(by).map(Number).sort((a,b)=>a-b);
+  const multi=ks.length>1||ks[0]>1;
+  return ks.map(k=>(multi?'<div class="mdss">Saison '+k+'</div>':'')+by[k].map(m=>'<button type="button" class="mdep" data-mid="'+esc(m.id)+'"><span class="mdn">'+(m.episode!=null?m.episode:'▶')+'</span><span class="mdt">'+esc(m.title)+'</span><span class="mdp">▶</span></button>').join('')).join('');
+ }
+ async function launch(u,title,pre,sheetBtn){
+  const {error}=await sb.rpc('vyro_room_watch_set',{p_id:cur.id,p_url:u,p_title:title});
+  if(error){if(sheetBtn)sheetBtn.disabled=false;toast(/not_host/.test(error.message||'')?'Une séance est déjà en cours (seul l’hôte peut la changer)':'Lien refusé');return false}
+  closeSheet();
+  const had=!!W.url;
+  W.url=u;W.title=title;W.host=me.id;W.room.watch_url=u;
+  send('src',{url:u,title,host:me.id});
+  W.joined=true;ui();loadSource();
+  if(pre&&pre.id){sb.rpc('vyro_room_event_delete',{p_event:pre.id}).then(()=>{send('ev');loadEvents()},()=>{})}
+  if(!had)try{Promise.resolve(postMsg(cur.id,'🎬 '+(me.display_name||me.username||'Quelqu’un')+' a lancé une séance : '+title)).catch(()=>{})}catch(e){}
+  return true;
+ }
  function startSheet(change,pre){
+  const hasM=W.media&&W.media.length;
   const s=openSheet(change?'Changer de vidéo':'🎬 Regarder ensemble',`
-   <p class="rmdesc">Colle un lien <b>YouTube</b> ou un lien <b>vidéo direct</b> (.mp4 / .webm en https). Tout le monde dans le salon pourra rejoindre et regarder en même temps que toi.</p>
+   ${hasM?`<p class="rmdesc">Choisis un épisode ou un film du salon : tout le monde pourra rejoindre et regarder en même temps que toi.</p><div class="mdbox">${mediaListHTML()}</div>
+   <details class="mdoth"><summary>Ou coller un autre lien</summary>`:`<p class="rmdesc">Colle un lien <b>YouTube</b> ou un lien <b>vidéo direct</b> (.mp4 / .webm en https). Tout le monde dans le salon pourra rejoindre et regarder en même temps que toi.</p><div>`}
    <label class="fld">Lien de la vidéo<input id="wuU" type="url" inputmode="url" placeholder="https://youtu.be/…" autocomplete="off"></label>
    <label class="fld">Titre (facultatif)<input id="wuT" maxlength="80" placeholder="ex : One Piece épisode 1"></label>
    <p class="rmnote">Ne partage que des vidéos que tu as le droit de diffuser (contenu libre, ta propre vidéo ou une chaîne officielle).</p>
-   <button class="cta" id="wuGo" style="margin-top:10px">${change?'Changer':'Lancer la séance'}</button>`);
+   <button class="cta" id="wuGo" style="margin-top:10px">${change?'Changer':'Lancer la séance'}</button></${hasM?'details':'div'}>`);
   if(pre){s.querySelector('#wuU').value=pre.url||'';s.querySelector('#wuT').value=pre.title||''}
+  const box=s.querySelector('.mdbox');
+  if(box)box.onclick=async ev=>{
+   const b=ev.target.closest('[data-mid]');if(!b)return;
+   const m=W.media.find(x=>x.id===b.dataset.mid);if(!m)return;
+   b.disabled=true;
+   const ok=await launch(m.url,(pre&&pre.title&&!/^$/.test(pre.title)?pre.title+' · ':'')+mediaLabel(m),pre,b);
+   if(!ok)b.disabled=false;
+  };
   s.querySelector('#wuGo').onclick=async ev=>{
    let u=s.querySelector('#wuU').value.trim();const t=s.querySelector('#wuT').value.trim();
    if(u&&!/^https?:\/\//i.test(u))u='https://'+u;
    u=u.replace(/^http:\/\//i,'https://');
    if(!/^https:\/\/[^\s]+\.[^\s]+/.test(u)){toast('Colle un lien valide (https://…)');return}
    const go=ev.currentTarget;go.disabled=true;
-   const title=t||(ytId(u)?'Vidéo YouTube':'Vidéo partagée');
-   const {error}=await sb.rpc('vyro_room_watch_set',{p_id:cur.id,p_url:u,p_title:title});
-   if(error){go.disabled=false;toast(/not_host/.test(error.message||'')?'Une séance est déjà en cours (seul l’hôte peut la changer)':'Lien refusé');return}
-   closeSheet();
-   const had=!!W.url;
-   W.url=u;W.title=title;W.host=me.id;W.room.watch_url=u;
-   send('src',{url:u,title,host:me.id});
-   W.joined=true;ui();loadSource();
-   if(pre&&pre.id){sb.rpc('vyro_room_event_delete',{p_event:pre.id}).then(()=>{send('ev');loadEvents()},()=>{})}
-   if(!had)try{Promise.resolve(postMsg(cur.id,'🎬 '+(me.display_name||me.username||'Quelqu’un')+' a lancé une séance : '+title)).catch(()=>{})}catch(e){}
+   await launch(u,t||(ytId(u)?'Vidéo YouTube':'Vidéo partagée'),pre,go);
   };
  }
 
@@ -10004,7 +10037,7 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
   if(!r){W.room=null;ui();return}
   try{salonHead(r)}catch(e){}
   W.room=r;W.url=r.watch_url||'';W.title=r.watch_title||'';W.host=r.watch_host||null;
-  openChan(id);ui();loadEvents();loadPoll();clearInterval(W.tm);W.tm=setInterval(renderEvs,30000);
+  openChan(id);ui();loadEvents();loadPoll();loadRoomMedia(id);clearInterval(W.tm);W.tm=setInterval(renderEvs,30000);
  }
  const _ot=openThread;
  openThread=function(id){
@@ -10440,6 +10473,13 @@ html[data-forced="1"] #chatList .chat .r1 b,html[data-forced="1"] #chatList .cha
 .myrow{display:flex;gap:12px;align-items:center;width:100%;text-align:left;border:0;background:rgba(127,90,255,.1);border-radius:14px;padding:10px;margin-bottom:8px;color:inherit}
 .myrow .mya{width:42px;height:42px;border-radius:12px;overflow:hidden;display:grid;place-items:center;font-size:22px;flex:none;background:rgba(127,90,255,.18)}.myrow .mya img{width:100%;height:100%;object-fit:cover}
 .myrow .myt{display:flex;flex-direction:column;min-width:0}.myrow b{font-size:15px}.myrow small{opacity:.7;font-size:12.5px;margin-top:2px}`;document.head.appendChild(st)})();
+
+(()=>{const st=document.createElement('style');st.textContent=`.mdbox{max-height:46vh;overflow:auto;margin:6px 0 10px}
+.mdss{font-weight:700;font-size:13px;opacity:.65;margin:10px 4px 4px}
+.mdep{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:0;border-radius:12px;padding:10px 12px;margin-bottom:6px;background:rgba(127,90,255,.1);color:inherit;font-size:15px}
+.mdep .mdn{min-width:30px;height:30px;border-radius:50%;background:#7c3aed;color:#fff;display:grid;place-items:center;font-size:13px;font-weight:700}
+.mdep .mdt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mdep .mdp{opacity:.6}
+.mdoth{margin-top:6px}.mdoth summary{font-size:13.5px;opacity:.75;padding:8px 2px}`;document.head.appendChild(st)})();
 /*@@MOD-END*/
 /* ---------- démarrage ---------- */
 boot();
