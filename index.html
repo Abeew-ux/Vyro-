@@ -1591,6 +1591,9 @@ async function boot(){
  applyTheme();
  if(!sb){show('auth');$('#aErr').textContent='Impossible de charger Supabase. Ouvre VYRO une fois avec internet.';return}
  sb.auth.onAuthStateChange((ev,s)=>{tok=s?s.access_token:''});
+ /* démarrage instantané façon WhatsApp : si on connaît déjà le compte, on ouvre tout de suite avec ce qui est gardé sur le téléphone, le réseau se met à jour ensuite */
+ const ss0=storedSession();
+ if(ss0&&cachedProf(ss0.user.id)){await enter(ss0,true);return}
  let sess=null;
  try{const {data}=await sb.auth.getSession();sess=data&&data.session}catch(e){}
  if(sess){await enter();return}
@@ -1599,7 +1602,22 @@ async function boot(){
  if(ss&&cachedProf(ss.user.id)){await enter(ss);return}
  show('auth');
 }
-async function enter(fs){
+async function enter(fs,fast){
+ if(fast){
+  const user=fs.user;tok=fs.access_token||'';
+  me=cachedProf(user.id);
+  const st0=me.settings||{};
+  if(st0.priv)Object.assign(S.priv,st0.priv);
+  if(st0.notif)Object.assign(S.notif,st0.notif);
+  S.priv.private=!!me.is_private;
+  applyNames();renderPrivacy();renderNotifs();
+  await localInit();unsLoad();
+  let cc=null;try{cc=await LDB.get('meta','chats')}catch(e){}
+  if(cc&&cc.length){STALE=true;chats=cc.map(c=>({...c,msgs:[],reacts:{},reply:null,unread:0}));try{await refreshMeta()}catch(e){}}
+  stack=['chat'];show('chat');renderChats();
+  fastNet();
+  return;
+ }
  let session=null;
  if(!fs){try{const r=await sb.auth.getSession();session=r.data&&r.data.session}catch(e){}}
  const user=session?session.user:(fs&&fs.user);
@@ -1626,6 +1644,30 @@ async function enter(fs){
  try{initExtras()}catch(e){}
  tab('chat');
  flushUns();
+}
+/* suite du démarrage instantané : session, profil, abonnements… en arrière-plan */
+async function fastNet(){
+ try{
+  let sess=null,er=null;
+  try{const r=await sb.auth.getSession();sess=r.data&&r.data.session;er=r.error}catch(e){er=e}
+  if(!sess){
+   const bad=er&&navigator.onLine&&!/fetch|network|retryable|timeout|abort/i.test((er.name||'')+' '+(er.message||''));
+   if(bad){try{await sb.auth.signOut()}catch(e){}location.reload();return}
+   OFF=true;try{subscribe()}catch(e){}try{initExtras()}catch(e){}
+   loadChats();return;
+  }
+  tok=sess.access_token;
+  let p=null,perr=null;
+  try{const r=await sb.from('vyro_profiles').select('*').eq('id',me.id).maybeSingle();p=r.data;perr=r.error}catch(e){perr=e||{message:'net'}}
+  if(perr){OFF=true}
+  else if(!p){try{await sb.auth.signOut()}catch(e){}location.reload();return}
+  else{saveProf(p);const st=p.settings||{};if(st.priv)Object.assign(S.priv,st.priv);if(st.notif)Object.assign(S.notif,st.notif);S.priv.private=!!p.is_private;Object.assign(me,p);applyNames();renderPrivacy();renderNotifs()}
+  try{subscribe()}catch(e){}
+  try{initExtras()}catch(e){}
+  if(!OFF)await Promise.all([loadFollows(),loadMarks(),loadBlocks()]);
+  loadChats();loadStories();
+  flushUns();
+ }catch(e){}
 }
 /* retour d'internet : on remet tout à jour et on envoie les messages restés en attente */
 let recon=false;
@@ -1697,8 +1739,8 @@ const saveGone=()=>{try{localStorage.setItem('vyro_gone',JSON.stringify([...GONE
 const MPH='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="240" height="160"><rect width="240" height="160" rx="14" fill="#1b1030"/><text x="120" y="86" font-family="sans-serif" font-size="14" fill="#9d8ec4" text-anchor="middle">Média expiré</text></svg>');
 const mu=id=>BU.get(id)||(GONE.has(id)?MPH:murl(id));
 async function prepBlobs(list){
- for(const m of list){const x=MED_RE.exec(m.body);
-  if(x&&!BU.has(x[2])){try{const b=await LDB.get('blobs',x[2]);if(b)BU.set(x[2],URL.createObjectURL(b))}catch(e){}}}
+ await Promise.all(list.map(async m=>{const x=MED_RE.exec(m.body);
+  if(x&&!BU.has(x[2])){try{const b=await LDB.get('blobs',x[2]);if(b&&!BU.has(x[2]))BU.set(x[2],URL.createObjectURL(b))}catch(e){}}}));
 }
 async function fetchChatBlob(id){
  /* nouveau système : fichier temporaire sur Supabase, supprimé du serveur dès que tous les destinataires l'ont reçu.
@@ -1973,10 +2015,10 @@ async function openThread(id){
  $('#stkp').classList.remove('on');$('#tMsgs').innerHTML='';
  $('#tAv').innerHTML=av(cur,44);$('#tName').textContent=cur.name;setStatus();if(typeof refreshPres==='function')refreshPres();setReply(null);
  $('#tIn').value='';syncSend();
- renderMsgs();renderChats();push('thread');joinTyping(id);
+ renderChats();push('thread');joinTyping(id);
  const mp=sb.from('vyro_members').select('user_id,last_read_at,profile:vyro_profiles!vyro_members_user_id_fkey(username,display_name,avatar_url,avatar_cfg)').eq('conversation_id',id);
  let loc=[],rxs=[];
- try{await purgeLocal();[loc,rxs]=await Promise.all([LDB.all('msgs',id),LDB.all('rx',id)])}catch(e){}
+ try{[loc,rxs]=await Promise.all([LDB.all('msgs',id),LDB.all('rx',id)])}catch(e){}
  loc=loc.filter(m=>!m.ctl).sort((a,b)=>a.ts-b.ts||a.id-b.id).slice(-400);
  if(!cur||cur.id!==id)return;
  cur.msgs=loc.concat(UNS.filter(m=>m.conversation_id===id));cur.reacts={};rxs.forEach(r=>{(cur.reacts[r.message_id]=cur.reacts[r.message_id]||{})[r.user_id]=r.emoji});
@@ -9445,13 +9487,22 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
  }
 
  /* ---------------- données ---------------- */
+ /* liste des salons gardée sur le téléphone : la page Salons s'ouvre instantanément, même sans réseau */
+ const RMK='vyro_rm_v2';
+ function rmSeed(){
+  if(!me||RM.list.length||RM.seeded)return;RM.seeded=1;
+  try{const j=JSON.parse(localStorage.getItem(RMK)||'null');if(j&&j.uid===me.id&&Array.isArray(j.list)&&j.list.length){RM.list=j.list;RM.by={};j.list.forEach(r=>RM.by[r.id]=r);RM.can=!!j.can;RM.ts=1}}catch(e){}
+ }
+ function rmSave(){try{localStorage.setItem(RMK,JSON.stringify({uid:me.id,list:RM.list,can:RM.can}))}catch(e){}}
  async function loadRooms(force){
+  rmSeed();
   if(!me||RM.busy||(!force&&Date.now()-RM.ts<15000))return;
   RM.busy=true;
   try{
    const {data,error}=await sb.rpc('vyro_rooms_list',{p_cat:null});
    if(!error&&data){RM.list=data;RM.by={};data.forEach(r=>RM.by[r.id]=r);RM.ts=Date.now()}
    if(!RM.canTs){const c=await sb.rpc('vyro_room_can_create');if(!c.error){RM.can=!!c.data;RM.canTs=1}}
+   if(!error&&data)rmSave();
    /* tout le monde est dans le salon général */
    const g=RM.list.find(r=>r.category==='general'&&r.official&&!r.joined&&!RM.aj[r.id]);
    if(g){RM.aj[g.id]=1;const j=await sb.rpc('vyro_room_join',{p_id:g.id});if(!j.error){RM.busy=false;await loadChats();RM.ts=0;return loadRooms(true)}}
@@ -9468,6 +9519,7 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
  }
  function decorate(){
   const L=$('#chatList');if(!L||filter!=='group'||q)return;
+  rmSeed();
   const cat=RM.cat;
   const rows=[...L.querySelectorAll('.chat')];
   const mine=[];
@@ -9484,7 +9536,7 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
    mine.push(row);
   });
   mine.sort((a,b)=>((RM.by[b.dataset.id]||{}).category==='general')-((RM.by[a.dataset.id]||{}).category==='general'));
-  const chips=`<div class="rmch" id="rmCh">${CATS.map(([k,l,e])=>`<button type="button" class="${cat===k?'cur':''}" data-rc="${k}">${e} ${l}</button>`).join('')}</div>`;
+  const chips=`<div class="rmch" id="rmCh"><button type="button" id="rmMy" class="my">🗓️ Mes séances</button>${CATS.map(([k,l,e])=>`<button type="button" class="${cat===k?'cur':''}" data-rc="${k}">${e} ${l}</button>`).join('')}</div>`;
   const disc=RM.list.filter(r=>!r.joined&&(cat==='all'||r.category===cat));
   const w=L.querySelector('.wchat');
   L.innerHTML='';
@@ -9579,6 +9631,7 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
   if(j){e.stopPropagation();joinRoom(j.dataset.rj,j);return}
   const cd=e.target.closest('.rmc');
   if(cd){e.stopPropagation();const b=cd.querySelector('[data-rj]');if(b)joinRoom(b.dataset.rj,b);return}
+  if(e.target.closest('#rmMy')){e.stopPropagation();mySeances();return}
   if(e.target.closest('#rmNew')){e.stopPropagation();createSheet()}
  },true);
 
@@ -9783,14 +9836,27 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
   if(!W.room||!W.evs.length){box.innerHTML='';return}
   box.innerHTML=W.evs.map(e=>{const ms=new Date(e.start_at)-Date.now(),now=ms<=0;
    if(now&&!W.nt[e.id]){W.nt[e.id]=1;toast('🎬 C’est l’heure : '+e.title)}
-   return `<div class="wev${now?' now':''}"><span class="wei">🗓️</span><div class="wlt"><b>${esc(e.title)}</b><small>${esc(fmtWhen(e.start_at))} · ${untilTxt(ms)}</small></div>${now&&!W.url?`<button type="button" data-evgo="${e.id}">Lancer</button>`:''}${(e.mine||W.room.is_admin)?`<button type="button" class="wx" data-evdel="${e.id}" aria-label="Supprimer">×</button>`:''}</div>`}).join('');
+   return `<div class="wev${now?' now':''}"><span class="wei">🗓️</span><div class="wlt"><b>${esc(e.title)}</b><small>${esc(fmtWhen(e.start_at))}${e.rep?' · 🔁 chaque semaine':''} · ${untilTxt(ms)}</small></div>${now&&!W.url?`<button type="button" data-evgo="${e.id}">Lancer</button>`:''}${(e.mine||W.room.is_admin)?`<button type="button" class="wx" data-evdel="${e.id}" aria-label="Supprimer">×</button>`:''}</div>`}).join('');
  }
- async function loadEvents(){if(!W.room)return;const id=W.room.id;const {data}=await sb.rpc('vyro_room_events',{p_id:id});if(!W.room||W.room.id!==id)return;W.evs=data||[];renderEvs()}
+ async function loadEvents(){if(!W.room)return;const id=W.room.id;let {data,error}=await sb.rpc('vyro_room_events2',{p_id:id});if(error)({data}=await sb.rpc('vyro_room_events',{p_id:id}));if(!W.room||W.room.id!==id)return;W.evs=data||[];renderEvs()}
  $('#wEvs').onclick=async e=>{
   const d=e.target.closest('[data-evdel]'),g=e.target.closest('[data-evgo]');
   if(d){if(!confirm('Supprimer cette séance programmée ?'))return;const {error}=await sb.rpc('vyro_room_event_delete',{p_event:d.dataset.evdel});if(error){toast('Impossible de supprimer');return}send('ev');loadEvents()}
   if(g){const ev=W.evs.find(x=>x.id===g.dataset.evgo);startSheet(false,ev)}
  };
+ /* Mes séances : toutes les séances programmées de mes salons */
+ async function mySeances(){
+  const K='vyro_myev_'+me.id;
+  const draw=(sh,l,old)=>{
+   const box=sh.querySelector('#myEv');if(!box)return;
+   box.innerHTML=l.length?l.map(e=>`<button type="button" class="myrow" data-go="${e.conversation_id}"><span class="mya">${okImg(e.avatar_url)?imgTag(e.avatar_url):esc(e.emoji||'🎬')}</span><span class="myt"><b>${esc(e.title)}</b><small>${esc(e.room_name||'Salon')} · ${esc(fmtWhen(e.start_at))}${e.rep?' · 🔁':''} · ${untilTxt(new Date(e.start_at)-Date.now())}</small></span></button>`).join(''):`<p class="rmempty">${old?'Hors connexion — aucune séance gardée.':'Aucune séance programmée dans tes salons.'}</p>`;
+  };
+  const sh=openSheet('🗓️ Mes séances','<div id="myEv"><p class="rmempty">…</p></div>');
+  let cached=[];try{cached=JSON.parse(localStorage.getItem(K)||'[]')}catch(e){}
+  draw(sh,cached.filter(e=>new Date(e.start_at)>Date.now()-3*3600e3),!navigator.onLine);
+  sh.onclick=ev=>{const b=ev.target.closest('[data-go]');if(!b)return;closeSheet();const id=b.dataset.go;if(chats.find(c=>c.id===id))openThread(id)};
+  try{const {data,error}=await sb.rpc('vyro_my_events');if(!error&&Array.isArray(data)){try{localStorage.setItem(K,JSON.stringify(data))}catch(e){}draw(sh,data,false)}}catch(e){}
+ }
  function evSheet(){
   const pad=n=>String(n).padStart(2,'0'),d0=new Date(Date.now()+3600e3);
   const def=`${d0.getFullYear()}-${pad(d0.getMonth()+1)}-${pad(d0.getDate())}T${pad(d0.getHours())}:00`;
@@ -9799,6 +9865,7 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
    <label class="fld">Titre<input id="evT" maxlength="60" placeholder="ex : One Piece, épisodes 1 à 3"></label>
    <label class="fld">Date et heure<input id="evD" type="datetime-local" value="${def}"></label>
    <label class="fld">Lien de la vidéo (facultatif, tu pourras l’ajouter au moment de lancer)<input id="evU" type="url" inputmode="url" placeholder="https://youtu.be/…" autocomplete="off"></label>
+   <label style="display:flex;align-items:center;gap:10px;margin:12px 2px 2px;font-size:14px"><input id="evR" type="checkbox" style="width:20px;height:20px"> 🔁 Chaque semaine, même jour et même heure</label>
    <button class="cta" id="evGo" style="margin-top:10px">Programmer</button>`);
   s.querySelector('#evGo').onclick=async ev=>{
    const t=s.querySelector('#evT').value.trim(),dv=s.querySelector('#evD').value;let u=s.querySelector('#evU').value.trim();
@@ -9807,10 +9874,12 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
    if(dt<Date.now()-60000){toast('Cette date est déjà passée');return}
    if(u){if(!/^https?:\/\//i.test(u))u='https://'+u;u=u.replace(/^http:\/\//i,'https://')}
    const go=ev.currentTarget;go.disabled=true;
-   const {error}=await sb.rpc('vyro_room_event_create',{p_id:cur.id,p_title:t,p_url:u||null,p_start:dt.toISOString()});
+   const rp=!!s.querySelector('#evR').checked;
+   let {error}=await sb.rpc('vyro_room_event_create2',{p_id:cur.id,p_title:t,p_url:u||null,p_start:dt.toISOString(),p_repeat:rp});
+   if(error&&/create2|function|schema cache/i.test(error.message||''))({error}=await sb.rpc('vyro_room_event_create',{p_id:cur.id,p_title:t,p_url:u||null,p_start:dt.toISOString()}));
    if(error){go.disabled=false;toast(/too_many/.test(error.message||'')?'Déjà 5 séances programmées':/bad_date/.test(error.message||'')?'Date invalide (30 jours maximum)':'Programmation impossible');return}
    closeSheet();toast('Séance programmée ✅');send('ev');loadEvents();
-   try{Promise.resolve(postMsg(cur.id,'🗓️ Séance programmée : '+t+' — '+fmtWhen(dt))).catch(()=>{})}catch(e){}
+   try{Promise.resolve(postMsg(cur.id,'🗓️ Séance programmée : '+t+' — '+fmtWhen(dt)+(rp?' (chaque semaine)':''))).catch(()=>{})}catch(e){}
   };
  }
  $('#wAEv').onclick=evSheet;
@@ -10248,11 +10317,97 @@ html[data-forced="1"] #chatList .chat .r1 b,html[data-forced="1"] #chatList .cha
   else{B.classList.remove('rot');B.style.width='100%';B.style.height='100%';B.style.left='0'}
  }
  ['resize','orientationchange'].forEach(ev=>window.addEventListener(ev,()=>{ggFit();setTimeout(ggFit,200)}));
+ let CG=null;
  function openGame(g){
-  ggO=g.orient==='paysage'?'paysage':'portrait';
+  CG=g;ggO=g.orient==='paysage'?'paysage':'portrait';
   const f=document.getElementById('ggFrame');f.src=g.play_url;
-  push('ggame');ggFit();setTimeout(ggFit,150);
+  const tp=document.getElementById('ggTopP');if(tp)tp.classList.remove('on');
+  push('ggame');ggFit();setTimeout(ggFit,150);gqFlush();
  }
+ /* ---- jeux liés au compte VYRO : pont de messages avec le jeu (iframe isolée) ---- */
+ const GK=k=>'vyro_g'+k+'_'+(me&&me.id||'x');
+ const jget=(k,d)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}};
+ const jset=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+ let gqBusy=false;
+ async function gqFlush(){ /* envoie les scores/sauvegardes gardés hors ligne */
+  if(gqBusy||!me||!navigator.onLine)return;gqBusy=true;
+  try{
+   const q=jget(GK('q'),[]);const rest=[];
+   for(const it of q){try{const {error}=await sb.rpc('vyro_game_score',{p_game:it.g,p_score:it.s});if(error&&/auth|network|fetch/i.test(error.message||''))rest.push(it)}catch(e){rest.push(it)}}
+   jset(GK('q'),rest);
+   const sv=jget(GK('sv'),{});
+   for(const gid of Object.keys(sv)){if(!sv[gid].p)continue;try{const {error}=await sb.rpc('vyro_game_save_set',{p_game:gid,p_data:sv[gid].d});if(!error){sv[gid].p=0}}catch(e){}}
+   jset(GK('sv'),sv);
+  }catch(e){}
+  gqBusy=false;
+ }
+ window.addEventListener('online',()=>setTimeout(gqFlush,800));
+ setTimeout(gqFlush,4000);
+ const gUser=()=>({id:me.id,name:me.display_name||me.username||'Joueur',username:me.username||'',avatar:me.avatar_url||''});
+ window.addEventListener('message',async e=>{
+  const f=document.getElementById('ggFrame');
+  if(!f||!CG||e.source!==f.contentWindow)return;
+  const d=e.data;if(!d||d.vyro!==1||typeof d.type!=='string')return;
+  const rep=(ok,data,error)=>{try{f.contentWindow.postMessage({vyro:1,id:d.id,ok,data,error},'*')}catch(x){}};
+  if(!me)return rep(false,null,'non connecté');
+  const gid=CG.id;
+  try{
+   if(d.type==='hello'||d.type==='user'){return rep(true,gUser())}
+   if(d.type==='close'){rep(true,true);return back()}
+   if(d.type==='save'){
+    const js=JSON.stringify(d.data===undefined?null:d.data);if(js.length>30000)return rep(false,null,'sauvegarde trop grosse (max 30 Ko)');
+    const sv=jget(GK('sv'),{});sv[gid]={d:JSON.parse(js),p:1};jset(GK('sv'),sv);
+    if(!navigator.onLine)return rep(true,{queued:true});
+    const {error}=await sb.rpc('vyro_game_save_set',{p_game:gid,p_data:JSON.parse(js)});
+    if(error)return rep(true,{queued:true});
+    sv[gid].p=0;jset(GK('sv'),sv);return rep(true,{saved:true});
+   }
+   if(d.type==='load'){
+    const sv=jget(GK('sv'),{});const loc=sv[gid];
+    if(loc&&loc.p)return rep(true,loc.d);
+    if(!navigator.onLine)return rep(true,loc?loc.d:null);
+    const {data,error}=await sb.rpc('vyro_game_save_get',{p_game:gid});
+    if(error)return rep(true,loc?loc.d:null);
+    sv[gid]={d:data,p:0};jset(GK('sv'),sv);return rep(true,data);
+   }
+   if(d.type==='score'){
+    const sc=Math.floor(+d.score);if(!isFinite(sc)||sc<0)return rep(false,null,'score invalide');
+    const queue=()=>{const q=jget(GK('q'),[]);q.push({g:gid,s:sc});jset(GK('q'),q.slice(-50));return rep(true,{queued:true})};
+    if(!navigator.onLine)return queue();
+    const {data,error}=await sb.rpc('vyro_game_score',{p_game:gid,p_score:sc});
+    if(error)return queue();
+    return rep(true,data);
+   }
+   if(d.type==='top'){
+    const {data,error}=await sb.rpc('vyro_game_top',{p_game:gid,p_limit:Math.min(50,Math.max(1,+d.limit||10))});
+    if(error)return rep(false,null,'classement indisponible');
+    return rep(true,(data||[]).map(r=>({rank:+r.rank,name:r.name||r.username||'Joueur',username:r.username||'',avatar:r.avatar_url||'',score:+r.score,me:!!r.me})));
+   }
+   rep(false,null,'commande inconnue');
+  }catch(x){rep(false,null,'erreur')}
+ });
+ /* bouton classement */
+ const tb=document.createElement('button');tb.type='button';tb.id='ggTop';tb.setAttribute('aria-label','Classement');tb.textContent='🏆';gs.appendChild(tb);
+ const tp=document.createElement('div');tp.id='ggTopP';tp.innerHTML='<div class="gtb"><b>🏆 Classement</b><button type="button" id="ggTopX">✕</button></div><div id="ggTopL"></div>';gs.appendChild(tp);
+ const esc2=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+ tb.onclick=async()=>{
+  const L=document.getElementById('ggTopL');tp.classList.add('on');L.innerHTML='<div class="gtm">Chargement…</div>';
+  if(!CG||!navigator.onLine){L.innerHTML='<div class="gtm">Classement indisponible hors connexion</div>';return}
+  try{
+   const {data,error}=await sb.rpc('vyro_game_top',{p_game:CG.id,p_limit:20});
+   if(error||!data)throw 0;
+   L.innerHTML=data.length?data.map(r=>'<div class="gtr'+(r.me?' me':'')+'"><span class="gtn">'+(r.rank<=3?['🥇','🥈','🥉'][r.rank-1]:r.rank)+'</span><span class="gta">'+(r.avatar_url?'<img src="'+esc2(r.avatar_url)+'" alt="">':esc2((r.name||r.username||'?').slice(0,1).toUpperCase()))+'</span><span class="gtt">'+esc2(r.name||r.username||'Joueur')+'</span><b>'+(+r.score).toLocaleString('fr-FR')+'</b></div>').join(''):'<div class="gtm">Aucun score pour l’instant — sois le premier !</div>';
+  }catch(e){L.innerHTML='<div class="gtm">Classement indisponible</div>'}
+ };
+ document.getElementById('ggTopX').onclick=()=>tp.classList.remove('on');
+ const gst=document.createElement('style');gst.textContent=`#ggTop{position:absolute;z-index:5;top:calc(env(safe-area-inset-top,0px) + 10px);right:60px;width:40px;height:40px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(0,0,0,.55);color:#fff;font-size:18px;display:grid;place-items:center;padding:0}
+#ggTopP{position:absolute;z-index:6;left:0;right:0;bottom:0;max-height:70%;background:#15101f;color:#fff;border-radius:18px 18px 0 0;padding:14px 14px calc(env(safe-area-inset-bottom,0px) + 14px);display:none;overflow:auto}
+#ggTopP.on{display:block}#ggTopP .gtb{display:flex;justify-content:space-between;align-items:center;font-size:16px;margin-bottom:8px}
+#ggTopX{background:none;border:0;color:#fff;font-size:20px}
+.gtr{display:flex;align-items:center;gap:10px;padding:8px 6px;border-radius:10px;font-size:14px}.gtr.me{background:rgba(160,90,255,.25)}
+.gtn{width:26px;text-align:center}.gta{width:30px;height:30px;border-radius:50%;background:#3b2a5c;display:grid;place-items:center;overflow:hidden;flex:none;font-size:13px}.gta img{width:100%;height:100%;object-fit:cover}
+.gtt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.gtm{text-align:center;opacity:.7;padding:18px 0;font-size:14px}`;
+ document.head.appendChild(gst);
  document.getElementById('ggX').onclick=()=>{back()};
  new MutationObserver(()=>{if(!gs.classList.contains('on')){const f=document.getElementById('ggFrame');if(f&&f.src&&f.getAttribute('src')!=='about:blank')f.src='about:blank'}}).observe(gs,{attributes:true,attributeFilter:['class']});
  window.openWorldHome=_ow;
@@ -10268,6 +10423,23 @@ html[data-forced="1"] #chatList .chat .r1 b,html[data-forced="1"] #chatList .cha
   if(!pend)pend=setTimeout(()=>{pend=0;last=Date.now();try{_r()}catch(e){}},200);
  };
 })();
+
+
+/* v80 : mise à jour « prête » (la nouvelle version est déjà téléchargée en arrière-plan, on l'applique d'une touche) */
+(()=>{
+ if(!('serviceWorker' in navigator))return;
+ navigator.serviceWorker.addEventListener('message',ev=>{
+  if(!ev.data||!ev.data.upd||document.getElementById('updBar'))return;
+  const b=document.createElement('button');b.type='button';b.id='updBar';b.textContent='✨ Mise à jour prête — touche pour l’appliquer';
+  b.style.cssText='position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top,0px) + 10px);z-index:9999;padding:12px 14px;border:0;border-radius:14px;background:#7c3aed;color:#fff;font:600 14px system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.35)';
+  b.onclick=()=>location.reload();document.body.appendChild(b);
+ });
+})();
+
+(()=>{const st=document.createElement('style');st.textContent=`#rmCh .my{flex:none;border:0;border-radius:999px;padding:7px 12px;font-size:13px;font-weight:600;background:#7c3aed;color:#fff;margin-right:6px;white-space:nowrap}
+.myrow{display:flex;gap:12px;align-items:center;width:100%;text-align:left;border:0;background:rgba(127,90,255,.1);border-radius:14px;padding:10px;margin-bottom:8px;color:inherit}
+.myrow .mya{width:42px;height:42px;border-radius:12px;overflow:hidden;display:grid;place-items:center;font-size:22px;flex:none;background:rgba(127,90,255,.18)}.myrow .mya img{width:100%;height:100%;object-fit:cover}
+.myrow .myt{display:flex;flex-direction:column;min-width:0}.myrow b{font-size:15px}.myrow small{opacity:.7;font-size:12.5px;margin-top:2px}`;document.head.appendChild(st)})();
 /*@@MOD-END*/
 /* ---------- démarrage ---------- */
 boot();

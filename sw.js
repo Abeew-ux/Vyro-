@@ -1,5 +1,5 @@
 /* VYRO — service worker : démarrage rapide, hors-ligne de base, clic sur une notification */
-const V = 'vyro-v79';
+const V = 'vyro-v80';
 const LIB = 'vyro-lib';
 const IMG = 'vyro-img';
 const LIBS = ['cdn.jsdelivr.net'];
@@ -42,15 +42,33 @@ self.addEventListener('fetch', e => {
     }
     return;
   }
-  // réseau d'abord (dernière version), mais si le réseau traîne plus de 4 s on sert la copie gardée
-  const fresh = fetch(r).then(res => {
-    if (res && res.ok) { const cp = res.clone(); caches.open(V).then(c => c.put(r, cp)).catch(() => {}); }
-    return res;
-  });
-  e.respondWith(
-    timeout(fresh, 4000).catch(() => caches.match(r).then(m => m || (r.mode === 'navigate' ? caches.match('./index.html') : null) || fresh))
-  );
+  // la page et ses fichiers : la copie gardée s'ouvre tout de suite (comme WhatsApp), la nouvelle version se télécharge en arrière-plan
+  e.respondWith(shellSWR(e, r, u));
 });
+async function shellSWR(e, r, u) {
+  const c = await caches.open(V);
+  const nav = r.mode === 'navigate';
+  const key = nav ? new Request(new URL('./index.html', location.href).href) : r;
+  const hit = (await c.match(key)) || (nav ? await c.match('./') : null);
+  const net = fetch(r).then(async res => {
+    if (res && res.ok && res.type === 'basic') {
+      let changed = false;
+      if (hit) { const a = hit.headers.get('etag') || hit.headers.get('content-length'), b = res.headers.get('etag') || res.headers.get('content-length'); changed = !!a && !!b && a !== b; }
+      await c.put(key, res.clone());
+      if (changed && (nav || /index\.html$/.test(u.pathname))) {
+        // la page peut ne pas encore écouter : on prévient plusieurs fois (elle ignore les doublons)
+        for (const d of [0, 1500, 4000, 9000]) {
+          if (d) await new Promise(r => setTimeout(r, d));
+          const cs = await self.clients.matchAll({ type: 'window' });
+          cs.forEach(x => x.postMessage({ upd: 1 }));
+        }
+      }
+    }
+    return res;
+  }).catch(() => null);
+  if (hit) { e.waitUntil(net); return hit; }
+  return (await net) || (await c.match('./index.html')) || Response.error();
+}
 // notification push : message ou appel reçu appli fermée
 const replyActions = d => (d.t === 'msg' && d.rt && d.ru) ? [{ action: 'reply', type: 'text', title: 'Répondre', placeholder: 'Écrire un message…' }] : [];
 // boîte d'envoi : les réponses faites depuis la notification attendent ici que l'appli les range dans la conversation
