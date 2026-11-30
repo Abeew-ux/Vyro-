@@ -9437,11 +9437,22 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
 })();
 
 /* =====================================================================
-   SALONS OTAKU : annuaire par catégories (Mes salons / Découvrir), création, invitation,
+    SALONS OTAKU : annuaire par catégories (Mes salons / Découvrir), création, invitation,
    et salon « Regarder » : séance vidéo synchronisée (YouTube ou lien vidéo direct) à côté du chat.
    Synchro : canal temps réel Supabase `watch:<salon>` (broadcast + présence).
    ===================================================================== */
 (function(){
+ const IC={
+  dl:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="M7.5 11.5 12 16l4.5-4.5"/><path d="M5 20h14"/></svg>',
+  inv:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="8" r="3.6"/><path d="M3.5 20c.4-3.6 3.1-5.6 6.5-5.6 1.5 0 2.8.4 3.9 1.1"/><path d="M18 9v6M15 12h6"/></svg>',
+  lock:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="10" rx="2.6"/><path d="M8.2 10.5V8a3.8 3.8 0 0 1 7.6 0v2.5"/></svg>',
+  cal:'<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>',
+  sync:'<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14-4.5L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0 0 14 4.5L20 15"/><path d="M20 20v-5h-5"/></svg>',
+  stop:'<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg>',
+  usr:'<svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><circle cx="12" cy="8" r="4.2"/><path d="M4 21c.6-4.4 3.8-6.6 8-6.6s7.4 2.2 8 6.6z"/></svg>',
+  smile:'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8.2 14c.9 1.5 2.1 2.2 3.8 2.2s2.9-.7 3.8-2.2"/><path d="M9 9.6v.4M15 9.6v.4" stroke-width="2.6"/></svg>',
+  x:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>'
+ };
  const CATS=[['all','Tous','🎌'],['general','Général','💬'],['anime','Animes','🎬']];
  const CN=Object.fromEntries(CATS.map(c=>[c[0],c]));
  const EMO=['🎬','🏴‍☠️','🦊','🐉','🧱','🗡️','🔮','🦸','⚔️','🌀','🌸','👹','🎮','🔥','⭐','🌙'];
@@ -9506,7 +9517,7 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
    const {data,error}=await TO(sb.rpc('vyro_rooms_list',{p_cat:null}));
    if(!error&&data){
     try{const pr=await TO(sb.rpc('vyro_rooms_prices'));const pm={};if(!pr.error&&Array.isArray(pr.data))pr.data.forEach(x=>pm[x.id]=+x.price);data.forEach(r=>r.price=pm[r.id]||0)}catch(e){}
-    try{const cr=await TO(sb.rpc('vyro_rooms_created'));const cm={};if(!cr.error&&Array.isArray(cr.data))cr.data.forEach(x=>cm[x.id]=Date.parse(x.created_at)||0);data.forEach(r=>r.created=cm[r.id]||0)}catch(e){}
+    try{const cr=await TO(sb.rpc('vyro_rooms_meta'));const cm={};if(!cr.error&&Array.isArray(cr.data))cr.data.forEach(x=>cm[x.id]=x);data.forEach(r=>{const m=cm[r.id]||{};r.created=Date.parse(m.created_at)||0;r.kind=m.kind||'anime';r.new_flag=m.new_flag==null?null:m.new_flag;r.parent_id=m.parent_id||null})}catch(e){}
     RM.list=data;RM.by={};data.forEach(r=>RM.by[r.id]=r);RM.ts=Date.now()}
    if(!RM.canTs){const c=await sb.rpc('vyro_room_can_create');if(!c.error){RM.can=!!c.data;RM.canTs=1}}
    if(!error&&data)rmSave();
@@ -9533,7 +9544,7 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
  }
  /* ---- page Salons : en-tête, héros « Regarder », grille d'affiches ---- */
  const SV={q:''};
- const isNew=r=>r.created&&Date.now()-r.created<7*864e5;
+ const isNew=r=>r.new_flag===true||(r.new_flag==null&&!!r.created&&Date.now()-r.created<7*864e5&&!r.parent_id);
  function svTop(){
   let t=document.getElementById('svTop');
   if(!t){
@@ -9559,7 +9570,7 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
  function joinSheet(){
   const list=RM.list.filter(r=>!r.joined&&!(chats||[]).some(c=>c.id===r.id));
   if(!list.length){toast('Tu es déjà dans tous les salons');return}
-  const s=openSheet('Rejoindre un salon',`<div class="svjl">${list.map(r=>`<button type="button" class="svjr" data-jr="${r.id}"><span class="rme">${okImg(r.avatar_url)?imgTag(r.avatar_url):esc(r.emoji||'🎬')}</span><span class="rmt"><b>${esc(r.name)}</b><small>👥 ${r.members}${r.price>0?' · 💎 '+r.price+' B / 30 j':''}</small></span><i>Rejoindre</i></button>`).join('')}</div>`);
+  const s=openSheet('Rejoindre un salon',`<div class="svjl">${list.map(r=>`<button type="button" class="svjr" data-jr="${r.id}"><span class="rme">${okImg(r.avatar_url)?imgTag(r.avatar_url):esc(r.emoji||'🎬')}</span><span class="rmt"><b>${esc(r.name)}</b><small>${r.members} membre${r.members>1?'s':''}${r.price>0?' · 💎 '+r.price+' B / 30 j':''}</small></span><i>Rejoindre</i></button>`).join('')}</div>`);
   s.onclick=async e=>{const b=e.target.closest('[data-jr]');if(!b)return;const id=b.dataset.jr;closeSheet();await joinRoom(id,null)};
  }
  function svOpen(id){
@@ -9571,21 +9582,35 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
   const bn=okImg(r.banner_url)?r.banner_url:okImg(r.avatar_url)?r.avatar_url:'';
   const un=chat&&chat.unread>0?`<span class="svu">${chat.unread>99?'99+':chat.unread}</span>`:'';
   const pr=r.price>0&&!r.joined?`<span class="svp">💎 ${r.price} B</span>`:'';
-  const tl=r.watching?'<span class="svn live">● LIVE</span>':isNew(r)?'<span class="svn">NOUVEAU</span>':'';
-  return `<div class="svc" data-svr="${r.id}" data-n="${esc((r.name||'').toLowerCase())}"><div class="svpo">${bn?`<div class="svb">${imgTag(bn)}</div>`:`<div class="svb svem">${esc(r.emoji||'🎬')}</div>`}<span class="svplay"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M8 5.5v13l11-6.5z" fill="#fff"/></svg></span><div class="svtl">${tl}${un}</div><div class="svtr"><span class="svm">👥 ${r.members}</span></div>${pr?`<div class="svbl">${pr}</div>`:''}</div><div class="svnm">${esc(r.name)}${r.official?'<i class="rmo">✔</i>':''}</div></div>`;
+  const tl=r.parent_id?'<span class="svn priv">PRIVÉ</span>':r.watching?'<span class="svn live">● LIVE</span>':isNew(r)?'<span class="svn">NOUVEAU</span>':'';
+  return `<div class="svc" data-svr="${r.id}" data-n="${esc((r.name||'').toLowerCase())}"><div class="svpo">${bn?`<div class="svb">${imgTag(bn)}</div>`:`<div class="svb svem">${esc(r.emoji||'🎬')}</div>`}<span class="svplay"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M8 5.5v13l11-6.5z" fill="#fff"/></svg></span><div class="svtl">${tl}${un}</div><div class="svtr"><span class="svm">${IC.usr} ${r.members}</span></div>${pr?`<div class="svbl">${pr}</div>`:''}</div><div class="svnm">${esc(r.name)}${r.official?'<i class="rmo">✔</i>':''}</div></div>`;
  }
+
  function gamesHero(){
   const G=window.VYG;if(!G)return '';
   let L=[];try{L=G.list()||[]}catch(e){}
   if(!L.length)return '';
-  return `<div class="svgh" id="svGames">${L.map(g=>`<div class="svgc" data-g="${esc(g.id)}">${g.img?`<img src="${esc(g.img)}" alt="" draggable="false">`:'<div class="svgph">🎮</div>'}<div class="svgi"><span class="svgt">${esc(g.tag||'Jeu')}</span><b>${esc(g.name)}</b><small>${esc(g.desc||'')}</small></div><button type="button" class="svgp" data-g="${esc(g.id)}">▶ Jouer</button></div>`).join('')}</div>`;
+  return `<div class="svgh" id="svGames"><div class="svgs">${L.map((g,i)=>`<div class="svgc${i?'':' on'}">${g.img?`<img src="${esc(g.img)}" alt="" draggable="false">`:'<div class="svgph">🎮</div>'}<div class="svgi"><span class="svgt">${esc(g.tag||'Jeu')}</span><b>${esc(g.name)}</b><small>${esc(g.desc||'')}</small></div><span class="svgp">Jouer</span></div>`).join('')}</div>${L.length>1?`<div class="svgd">${L.map((g,i)=>`<i class="${i?'':'on'}"></i>`).join('')}</div>`:''}</div>`;
+ }
+ let GR=0,GI=0;
+ function gamesRun(){
+  clearInterval(GR);GR=0;
+  const el=document.getElementById('svGames');if(!el)return;
+  const sl=[...el.querySelectorAll('.svgc')],dt=[...el.querySelectorAll('.svgd i')];
+  if(sl.length<2)return;
+  const go=i=>{GI=(i+sl.length)%sl.length;sl.forEach((x,k)=>x.classList.toggle('on',k===GI));dt.forEach((d,k)=>d.classList.toggle('on',k===GI))};
+  const tick=()=>{clearInterval(GR);GR=setInterval(()=>{const e=document.getElementById('svGames');if(!e||!e.offsetParent){clearInterval(GR);GR=0;return}go(GI+1)},4500)};
+  go(GI);tick();
+  let x0=null;
+  el.addEventListener('touchstart',ev=>{x0=ev.touches[0].clientX},{passive:true});
+  el.addEventListener('touchend',ev=>{if(x0==null)return;const dx=ev.changedTouches[0].clientX-x0;x0=null;if(Math.abs(dx)>45){go(GI+(dx<0?1:-1));tick()}},{passive:true});
  }
  let GT=0;
  function gamesRefresh(){
   const G=window.VYG;if(!G||Date.now()-GT<60000)return;GT=Date.now();
   const before=(()=>{try{return G.list().map(g=>g.id).join(',')}catch(e){return ''}})();
   Promise.resolve(G.load()).then(()=>{
-   try{const after=G.list().map(g=>g.id).join(',');if(after!==before&&curScreen==='chat'&&filter==='group'){const el=document.getElementById('svGames');const h=gamesHero();if(el&&h){el.outerHTML=h}else if(!el&&h)renderChats()}}catch(e){}
+   try{const after=G.list().map(g=>g.id).join(',');if(after!==before&&curScreen==='chat'&&filter==='group'){const el=document.getElementById('svGames');const h=gamesHero();if(el&&h){el.outerHTML=h;gamesRun()}else if(!el&&h)renderChats()}}catch(e){}
   }).catch(()=>{});
  }
  function decorate(){
@@ -9597,17 +9622,18 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
   const rooms=RM.list.filter(r=>r.category!=='general').sort((a,b)=>(b.created||0)-(a.created||0));
   const row=list=>`<div class="svr">${list.map(r=>svCard(r,byId[r.id])).join('')}</div>`;
   const sec=(t,inner,cls,more)=>`<section class="svs2${cls?' '+cls:''}"><div class="svsec"><b>${t}</b>${more?'<button type="button" class="svmore" data-more="1">Voir +</button>':''}</div>${inner}</section>`;
-  const live=rooms.filter(r=>r.watching);
-  const fresh=rooms.filter(r=>isNew(r));
-  const mine=rooms.filter(r=>r.joined||byId[r.id]);
+  const pub=rooms.filter(r=>!r.parent_id),priv=rooms.filter(r=>r.parent_id);
+  const fresh=pub.filter(isNew),animes=pub.filter(r=>r.kind!=='film'),films=pub.filter(r=>r.kind==='film');
   let h=gamesHero();
-  h+=`<div class="rmch" id="rmCh"><button type="button" id="rmMy" class="my">🗓️ Mes séances</button></div>`;
-  if(live.length)h+=sec('🔴 En direct',row(live),'',live.length>3);
-  if(fresh.length)h+=sec('✨ Nouveautés',row(fresh),'',fresh.length>3);
-  if(mine.length&&mine.length<rooms.length)h+=sec('▶ Mes animes',row(mine),'',mine.length>3);
-  h+=rooms.length?sec('Tous les animes',`<div class="svg">${rooms.map(r=>svCard(r,byId[r.id])).join('')}</div><p class="rmempty" id="svNone" hidden>Aucun salon trouvé.</p>`,'svall'):`<p class="rmempty">${RM.ts?'Aucun salon pour le moment.':'Chargement des salons…'}</p>`;
+  h+=`<div class="rmch" id="rmCh"><button type="button" id="rmMy" class="my">${IC.cal}<span>Mes séances</span></button></div>`;
+  if(fresh.length)h+=sec('Nouveau',row(fresh),'',fresh.length>3);
+  if(animes.length)h+=sec('Animes',row(animes),'',animes.length>3);
+  if(films.length)h+=sec('Films',row(films),'',films.length>3);
+  if(priv.length)h+=sec('Mes salles privées',row(priv),'',priv.length>3);
+  h+=pub.length?sec('Tous',`<div class="svg">${pub.map(r=>svCard(r,byId[r.id])).join('')}</div><p class="rmempty" id="svNone" hidden>Aucun salon trouvé.</p>`,'svall'):`<p class="rmempty">${RM.ts?'Aucun salon pour le moment.':'Chargement des salons…'}</p>`;
   L.innerHTML='';
   L.insertAdjacentHTML('beforeend',h);
+  gamesRun();
   if(w)L.appendChild(w);
   L.insertAdjacentHTML('beforeend','<div style="height:96px"></div>');
   svFilter();
@@ -9710,8 +9736,8 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
   if(e.target.closest('#empSal')){e.stopPropagation();return tab('salons')}
   const mo=e.target.closest('.svmore');
   if(mo){e.stopPropagation();const sc=mo.closest('.svs2');const on=sc.classList.toggle('open');mo.textContent=on?'Réduire':'Voir +';return}
-  const gg=e.target.closest('#svGames [data-g]');
-  if(gg&&window.VYG){e.stopPropagation();try{const gm=window.VYG.list().find(x=>x.id===gg.dataset.g);if(gm)gm.play()}catch(_){}return}
+  const gg=e.target.closest('#svGames');
+  if(gg){e.stopPropagation();try{typeof openWorld==='function'&&openWorld()}catch(_){}return}
   const sv=e.target.closest('[data-svr]');
   if(sv){e.stopPropagation();svOpen(sv.dataset.svr);return}
   const c=e.target.closest('[data-rc]');
@@ -9804,13 +9830,13 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
  wp.innerHTML=`<div class="widle" id="wIdle" hidden><span>🎬</span><div class="wlt"><b>Aucune séance en cours</b><small>Lance une vidéo : tout le salon peut la regarder avec toi</small></div><button type="button" id="wIdB">Lancer</button></div>
   <div class="wlive" id="wLive" hidden><span>🎬</span><div class="wlt"><b>Séance en cours</b><small id="wLt"></small></div><button type="button" id="wLj">Rejoindre</button></div>
   <div class="wbox" id="wBox" hidden><div class="wscr" id="wScr"><div id="wv"></div><div class="wfl" id="wFl"></div><div class="wov" id="wOv" hidden><button type="button" id="wOvB">▶ Rejoindre la séance</button><small id="wOvT"></small></div></div>
-  <div class="wbar"><div class="wti"><b id="wTi"></b><small id="wSb"></small></div><button type="button" id="wSync" title="Resynchroniser">⟳</button><button type="button" id="wChg">Changer</button><button type="button" id="wEnd">Terminer</button><button type="button" id="wMin" title="Réduire">▾</button></div>
-  <div class="wrx" id="wRx">${['🔥','😂','😮','😭','👏','❤️'].map(e=>`<button type="button" data-rx="${e}">${e}</button>`).join('')}</div></div>
+  <div class="wbar"><div class="wti"><b id="wTi"></b><small id="wSb"></small></div><button type="button" id="wSync" title="Resynchroniser">${IC.sync}</button><button type="button" id="wChg">Changer</button><button type="button" id="wEnd">${IC.stop}<span>Terminer</span></button><button type="button" id="wMin" title="Réduire">▾</button></div>
+  <div class="wrx" id="wRx"><button type="button" id="wRxT" class="rxt" aria-label="Réagir">${IC.smile}</button><div class="rxp">${['🔥','😂','😮','😭','👏','❤️'].map(e=>`<button type="button" data-rx="${e}">${e}</button>`).join('')}</div></div></div>
   <div class="wpost" id="wPost" hidden><div class="wpi"></div><div class="wpt"><span>▶</span><b>Choisis un épisode</b><small>La séance démarre pour tout le salon</small></div></div>
   <div class="weps" id="wEps" hidden></div>
   <div class="wlock" id="wLock" hidden><span>🔒</span><div class="wlt"><b>Salon payant</b><small id="wLockT"></small></div><button type="button" id="wLockB">S’abonner</button></div>
   <div class="wpass" id="wPass" hidden><span>💎</span><div class="wlt"><small id="wPassT"></small></div><button type="button" id="wPassB">Renouveler</button></div>
-  <div class="wact" id="wAct" hidden><button type="button" id="wAInv">➕ Inviter</button><button type="button" id="wADl">⬇️ Télécharger</button></div>
+  <div class="wact" id="wAct" hidden><button type="button" id="wAInv">${IC.inv}<span>Inviter</span></button><button type="button" id="wADl">${IC.dl}<span>Télécharger</span></button><button type="button" id="wAPriv">${IC.lock}<span>Privé</span></button><button type="button" id="wAClose" hidden>${IC.x}<span>Fermer</span></button></div>
   <div id="wEvs"></div><div id="wPoll"></div>`;
  $('#tMsgs').before(wp);
  const wc=document.createElement('div');wc.id='wChat';
@@ -9831,6 +9857,7 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
   const hm=!!(W.media&&W.media.length);
   $('#wIdle').hidden=!(has&&!on&&!lk&&!hm);$('#wAct').hidden=!has||lk;
   try{epsPaint(has&&!lk,hm,on)}catch(e){}
+  try{const pv=!!(W.room&&W.room.is_public===false);$('#wAPriv').hidden=pv;$('#wAClose').hidden=!pv}catch(e){}
   $('#wLock').hidden=!lk;
   if(lk){const a=W.acc||{};$('#wLockT').textContent='💎 '+(a.price||'?')+' BeeCoins / 30 jours · gratuit avec VYRO Plus'}
   const pass=has&&ok&&W.acc&&W.acc.price>0&&!W.acc.free;
@@ -10121,10 +10148,11 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
  async function invSheet(){
   if(!cur||!W.room)return;
   const r=W.room,fr=friendsList();
-  const s=openSheet('➕ Inviter à regarder',`<p class="rmdesc">Invite tes amis qui ont <b>VYRO Plus</b> : le salon est gratuit pour eux. Ils reçoivent ton invitation en message.</p><div id="ivBox"><p class="rmnote">Chargement…</p></div>`);
+  const priv=r.is_public===false;
+  const s=openSheet('Inviter à regarder',`<p class="rmdesc">${priv?'Invite tes amis dans cette salle privée. Ils reçoivent ton invitation en message.':'Invite tes amis qui ont <b>VYRO Plus</b> : le salon est gratuit pour eux. Ils reçoivent ton invitation en message.'}</p><div id="ivBox"><p class="rmnote">Chargement…</p></div>`);
   let plus=new Set();
-  try{const {data,error}=await sb.rpc('vyro_plus_flags',{p_ids:fr.map(f=>f.uid)});if(!error&&Array.isArray(data))plus=new Set(data)}catch(e){}
-  const list=fr.filter(f=>plus.has(f.uid)),hid=fr.length-list.length;
+  if(!priv)try{const {data,error}=await sb.rpc('vyro_plus_flags',{p_ids:fr.map(f=>f.uid)});if(!error&&Array.isArray(data))plus=new Set(data)}catch(e){}
+  const list=priv?fr:fr.filter(f=>plus.has(f.uid)),hid=fr.length-list.length;
   const box=s.querySelector('#ivBox');
   if(!box)return;
   if(!list.length){box.innerHTML='<p class="rmnote">'+(fr.length?'Aucun de tes amis n’a VYRO Plus pour l’instant.':'Tu n’as pas encore d’amis dans VYRO.')+'</p><p class="rmnote">Tu peux aussi inviter tous tes amis depuis le menu ⋮ du salon.</p>';return}
@@ -10137,12 +10165,50 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
    g.disabled=true;
    const {error}=await sb.rpc('vyro_room_invite',{p_id:r.id,p_users:[...pick]});
    if(error){g.disabled=false;toast('Invitation impossible');return}
-   const t='🎬 '+(me.display_name||me.username||'Un ami')+' t’invite à regarder « '+r.name+' »'+(W.title?' · '+W.title:'')+'. Ouvre l’onglet Salons pour nous rejoindre !';
+   const t=(priv?'🔒 ':'🎬 ')+(me.display_name||me.username||'Un ami')+' t’invite à regarder « '+r.name+' »'+(W.title?' · '+W.title:'')+'. Ouvre l’onglet Salons pour nous rejoindre !';
    for(const u of pick){const c=chats.find(x=>x.type!=='group'&&x.uid===u);if(c)try{await postMsg(c.id,t)}catch(e){}}
    closeSheet();toast(pick.size+' invitation'+(pick.size>1?'s':'')+' envoyée'+(pick.size>1?'s':'')+' ✅');loadRooms(true);
   };
  }
  $('#wAInv').onclick=()=>invSheet();
+ /* --- salle privée : on crée une salle rien que pour soi et ses amis --- */
+ async function privSheet(){
+  if(!cur||!W.room||W.room.is_public===false)return;
+  const r=W.room,fr=friendsList();
+  const s=openSheet('Salle privée',`<p class="rmdesc">Crée une salle privée pour regarder <b>${esc(r.name)}</b> rien qu’avec les amis que tu invites. Elle reste invisible pour les autres.</p>${fr.length?`<div class="rcf" id="pvF">${fr.map(f=>'<button type="button" data-u="'+esc(f.uid)+'">'+esc(f.name)+'</button>').join('')}</div><p class="rmnote">Appuie sur un ami pour l’inviter (tu pourras en ajouter d’autres après).</p>`:'<p class="rmnote">Tu n’as pas encore d’amis dans VYRO : tu peux créer la salle et inviter plus tard.</p>'}<button class="cta" id="pvGo" style="margin-top:10px">Créer la salle privée</button>`);
+  const pick=new Set(),F=s.querySelector('#pvF');
+  if(F)F.onclick=e=>{const b=e.target.closest('[data-u]');if(!b)return;const u=b.dataset.u;pick.has(u)?pick.delete(u):pick.add(u);b.classList.toggle('cur',pick.has(u))};
+  const g=s.querySelector('#pvGo');
+  g.onclick=async()=>{
+   g.disabled=true;g.textContent='Création…';
+   let res;try{res=await sb.rpc('vyro_room_private_create',{p_parent:r.id,p_users:[...pick]})}catch(e){res={error:{message:'net'}}}
+   if(res.error||!res.data){
+    g.disabled=false;g.textContent='Créer la salle privée';
+    const m=(res.error&&res.error.message)||'';
+    toast(/limit_private/.test(m)?'Tu as déjà 3 salles privées : ferme-en une d’abord':/pass_required/.test(m)?'Abonnement requis pour ce salon':/too_many/.test(m)?'15 amis maximum':'Création impossible, réessaie');
+    return;
+   }
+   const id=res.data;
+   try{await loadChats()}catch(e){}
+   const t='🔒 '+(me.display_name||me.username||'Un ami')+' t’invite dans sa salle privée « '+r.name+' ». Ouvre l’onglet Salons → Mes salles privées pour nous rejoindre !';
+   for(const u of pick){const c=chats.find(x=>x.type!=='group'&&x.uid===u);if(c)try{await postMsg(c.id,t)}catch(e){}}
+   closeSheet();loadRooms(true);
+   if(chats.some(c=>c.id===id)){toast('Salle privée créée');openThread(id)}else toast('Salle privée créée : ouvre-la depuis Salons');
+  };
+ }
+ $('#wAPriv').onclick=()=>privSheet();
+ $('#wAClose').onclick=()=>{
+  if(!W.room||W.room.is_public!==false)return;
+  const r=W.room;
+  const s=openSheet('Fermer la salle privée',`<p class="rmdesc">Si tu es le créateur, la salle sera supprimée pour tout le monde. Sinon, tu la quittes simplement.</p><button class="cta" id="pcGo" style="margin-top:10px;background:#e23b3b">Fermer / quitter</button>`);
+  s.querySelector('#pcGo').onclick=async()=>{
+   let e1=(await sb.rpc('vyro_room_private_close',{p_id:r.id})).error;
+   if(e1){const e2=(await sb.rpc('vyro_room_leave',{p_id:r.id})).error;if(e2){toast('Impossible pour le moment');return}}
+   closeSheet();try{leaveThread()}catch(e){}
+   try{await loadChats()}catch(e){}loadRooms(true);
+  };
+ };
+
 
  /* --- lecteur --- */
  function stopPlayer(){
@@ -10317,7 +10383,8 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
   l.appendChild(n);setTimeout(()=>n.remove(),2200);
  }
  let rxAt=0;
- $('#wRx').onclick=e=>{const b=e.target.closest('[data-rx]');if(!b)return;if(Date.now()-rxAt<180)return;rxAt=Date.now();floatRx(b.dataset.rx);send('rx',{e:b.dataset.rx})};
+ $('#wRxT').onclick=e=>{e.stopPropagation();const rx=$('#wRx');rx.classList.toggle('open');clearTimeout(rx._t);if(rx.classList.contains('open'))rx._t=setTimeout(()=>rx.classList.remove('open'),5000)};
+ $('#wRx').onclick=e=>{const b=e.target.closest('[data-rx]');if(!b)return;const rx=$('#wRx');clearTimeout(rx._t);rx._t=setTimeout(()=>rx.classList.remove('open'),4000);if(Date.now()-rxAt<180)return;rxAt=Date.now();floatRx(b.dataset.rx);send('rx',{e:b.dataset.rx})};
 
  /* --- canal temps réel --- */
  function openChan(id){
@@ -10857,6 +10924,36 @@ html[data-forced="1"] #s-chat #chatList .chat.otk:not(.hasbn)::after{display:non
 .svmore{border:0;border-radius:6px;background:#7c3aed;color:#fff;font-weight:800;font-size:12px;letter-spacing:.03em;padding:6px 12px;text-transform:uppercase}
 .svs2.open .svr{display:grid;grid-template-columns:repeat(3,1fr);gap:14px 10px;overflow:visible;padding-bottom:6px}
 .svs2.open .svr .svc{width:auto!important;min-width:0}
+
+/* ===== bandeau de jeux : une seule affiche qui défile ===== */
+.svgh{display:block!important;position:relative;overflow:visible!important;margin:12px 0 2px!important;padding:0!important;scroll-snap-type:none!important;cursor:pointer}
+.svgs{position:relative;height:196px;border-radius:20px;overflow:hidden;background:#150b2e;box-shadow:0 8px 24px rgba(124,58,237,.3)}
+.svgh .svgc{position:absolute!important;inset:0;width:auto!important;height:auto!important;flex:none;opacity:0;transition:opacity .7s ease;pointer-events:none;box-shadow:none!important;border-radius:0!important}
+.svgh .svgc.on{opacity:1;pointer-events:auto}
+.svgd{position:absolute;top:12px;right:14px;z-index:5;display:flex;gap:5px}
+.svgd i{width:6px;height:6px;border-radius:3px;background:rgba(255,255,255,.5);transition:all .3s}
+.svgd i.on{width:18px;background:#fff}
+.svgp{position:absolute;right:14px;bottom:14px;z-index:3;border-radius:16px;padding:11px 20px;font-weight:800;font-size:15px;color:#04210f;background:#22c55e;box-shadow:0 0 16px rgba(34,197,94,.5)}
+/* boutons avec vraies icônes */
+#rmMy{display:inline-flex;align-items:center;gap:8px}
+#wAct{display:flex;gap:8px}
+#wAct button{flex:1;display:flex;align-items:center;justify-content:center;gap:7px;padding:0 6px;height:44px;font-size:14px;font-weight:700;white-space:nowrap}
+#wAct button[hidden]{display:none!important}
+#wAct button svg{flex:none}
+#wAPriv,#wAClose{color:#d9c2ff!important;border-color:rgba(185,131,255,.5)!important}
+.wbar #wSync svg,.wbar #wEnd svg{display:block}
+.wbar #wEnd{display:inline-flex;align-items:center;gap:6px}
+.wbar #wEnd{background:rgba(150,24,36,.8)!important;color:#fff!important;border-color:rgba(255,255,255,.35)!important}
+.svn.priv{background:#7c3aed}
+.svm{display:inline-flex;align-items:center;gap:4px}
+/* réactions : un seul bouton, les emojis s'ouvrent à côté */
+.wrx{background:transparent!important;padding:0!important;display:block!important;top:50px;right:8px}
+.wrx .rxt{width:38px;height:38px;border-radius:50%;border:1.5px solid rgba(255,255,255,.4);background:rgba(0,0,0,.55);color:#fff;display:grid;place-items:center;padding:0;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.wrx .rxp{position:absolute;right:46px;top:0;display:none;gap:2px;padding:4px 6px;border-radius:24px;background:rgba(18,10,36,.82);border:1px solid rgba(255,255,255,.18);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.wrx.open .rxp{display:flex}
+.wrx.open .rxt{background:#7c3aed;border-color:#b983ff}
+.wrx .rxp button{border:0;background:transparent;font-size:23px;padding:3px 5px;line-height:1;transition:transform .1s}
+.wrx .rxp button:active{transform:scale(1.35)}
 .svjl{display:flex;flex-direction:column;gap:8px;max-height:60vh;overflow:auto}
 .svjr{display:flex;align-items:center;gap:12px;border:1px solid var(--line,#dcdce2);background:var(--card,#f4f4f8);color:var(--text,#1f2023);border-radius:14px;padding:9px 12px;text-align:left}
 .svjr .rmt small{display:block;color:var(--muted,#8b8e96)}
