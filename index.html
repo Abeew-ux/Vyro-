@@ -9459,7 +9459,7 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
  const RM={list:[],by:{},ts:0,cat:'all',busy:false,can:false,canTs:0,aj:{}};
  const ST=(typeof sb!=='undefined')?sb:null;
  const okImg=u=>typeof u==='string'&&/^https:\/\//.test(u);
- const imgTag=u=>`<img src="${esc(u)}" alt="" draggable="false" loading="lazy">`;
+ const imgTag=u=>`<img src="${esc(u)}" alt="" draggable="false" loading="lazy" decoding="async">`;
  /* redimensionne une photo choisie et la publie dans le bucket public « vyro-banners » (réservé à l'admin) */
  function fitBlob(file,w,h){
   return new Promise((ok,ko)=>{
@@ -9517,11 +9517,13 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
    const {data,error}=await TO(sb.rpc('vyro_rooms_list',{p_cat:null}));
    if(!error&&data){
     try{const pr=await TO(sb.rpc('vyro_rooms_prices'));const pm={};if(!pr.error&&Array.isArray(pr.data))pr.data.forEach(x=>pm[x.id]=+x.price);data.forEach(r=>r.price=pm[r.id]||0)}catch(e){}
-    try{const cr=await TO(sb.rpc('vyro_rooms_meta'));const cm={};if(!cr.error&&Array.isArray(cr.data))cr.data.forEach(x=>cm[x.id]=x);data.forEach(r=>{const m=cm[r.id]||{};r.created=Date.parse(m.created_at)||0;r.kind=m.kind||'anime';r.new_flag=m.new_flag==null?null:m.new_flag;r.parent_id=m.parent_id||null})}catch(e){}
-    RM.list=data;RM.by={};data.forEach(r=>RM.by[r.id]=r);RM.ts=Date.now()}
+    try{let cr=await TO(sb.rpc('vyro_rooms_meta2'));if(cr.error)cr=await TO(sb.rpc('vyro_rooms_meta'));const cm={};if(!cr.error&&Array.isArray(cr.data))cr.data.forEach(x=>cm[x.id]=x);data.forEach(r=>{const m=cm[r.id]||{};r.created=Date.parse(m.created_at)||0;r.kind=m.kind||'anime';r.new_flag=m.new_flag==null?null:m.new_flag;r.parent_id=m.parent_id||null;r.cover_url=m.cover_url||null})}catch(e){}
+    data.forEach(r=>{r.viewers=(RM.by[r.id]&&RM.by[r.id].viewers)||0});
+    RM.list=data;RM.by={};data.forEach(r=>RM.by[r.id]=r);RM.ts=Date.now();viewersLoad()}
    if(!RM.canTs){const c=await sb.rpc('vyro_room_can_create');if(!c.error){RM.can=!!c.data;RM.canTs=1}}
    if(!error&&data)rmSave();
-   /* tout le monde est dans le salon général */
+   /* plus besoin de « rejoindre » : tout le monde est membre de tous les salons publics (l'accès payant reste vérifié à part) */
+   if(!RM.ajAll&&RM.list.some(r=>!r.joined&&r.is_public!==false&&!r.parent_id)){RM.ajAll=1;const j=await sb.rpc('vyro_rooms_autojoin');if(!j.error){RM.busy=false;await loadChats();RM.ts=0;return loadRooms(true)}RM.ajAll=0}
    const g=RM.list.find(r=>r.category==='general'&&r.official&&!r.joined&&!RM.aj[r.id]);
    if(g){RM.aj[g.id]=1;const j=await sb.rpc('vyro_room_join',{p_id:g.id});if(!j.error){RM.busy=false;await loadChats();RM.ts=0;return loadRooms(true)}}
   }catch(e){}
@@ -9550,11 +9552,10 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
   if(!t){
    const sc=document.getElementById('chatScroll');if(!sc)return null;
    t=document.createElement('div');t.id='svTop';
-   t.innerHTML=`<div class="svh"><div class="svl" id="svLogo"></div><button type="button" id="svJoin">Rejoindre</button></div><label class="svs">${I('search')}<input id="svQ" placeholder="Rechercher un anime, un salon…" autocomplete="off" enterkeyhint="search"></label>`;
+   t.innerHTML=`<div class="svh"><div class="svl" id="svLogo"></div></div><label class="svs">${I('search')}<input id="svQ" placeholder="Rechercher un anime ou un film…" autocomplete="off" enterkeyhint="search"></label>`;
    sc.insertBefore(t,sc.firstChild);
    const inp=t.querySelector('#svQ');
    inp.addEventListener('input',()=>{SV.q=inp.value.trim().toLowerCase();svFilter()});
-   t.querySelector('#svJoin').addEventListener('click',joinSheet);
   }
   const lg=t.querySelector('#svLogo'),src=document.getElementById('hLogo');
   if(lg&&src&&!lg.firstChild&&src.firstChild)lg.innerHTML=src.innerHTML;
@@ -9564,7 +9565,8 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
   const L=$('#chatList');if(!L)return;
   const q=SV.q;let n=0;
   L.querySelectorAll('.svc').forEach(c=>{const ok=!q||(c.dataset.n||'').includes(q);c.hidden=!ok;if(ok&&c.closest('.svall'))n++});
-  L.querySelectorAll('.svs2:not(.svall),#svGames,#rmCh').forEach(x=>{x.hidden=!!q});
+  L.querySelectorAll('.svs2:not(.svall),#rmCh').forEach(x=>{x.hidden=!!q});
+  const gh=document.getElementById('svGames');if(gh)gh.hidden=!!q;
   const e=L.querySelector('#svNone');if(e)e.hidden=!(q&&!n);
  }
  function joinSheet(){
@@ -9575,15 +9577,20 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
  }
  function svOpen(id){
   if((chats||[]).some(c=>c.id===id))return openThread(id);
-  if(SV.busy)return;SV.busy=true;toast('Ouverture du salon…');
-  Promise.resolve(joinRoom(id,null)).catch(()=>toast('Impossible d’ouvrir ce salon')).then(()=>{SV.busy=false});
+  if(SV.busy)return;SV.busy=true;
+  if(!navigator.onLine){SV.busy=false;toast('Hors connexion — ce salon s’ouvrira au retour du réseau');return}
+  Promise.resolve(sb.rpc('vyro_room_join',{p_id:id})).then(async j=>{
+   if(j.error)throw j.error;
+   await loadChats();loadRooms(true);
+   if((chats||[]).some(c=>c.id===id))openThread(id);else toast('Impossible d’ouvrir ce salon');
+  }).catch(e=>toast(/full/.test((e&&e.message)||'')?'Salon complet':'Impossible d’ouvrir ce salon')).then(()=>{SV.busy=false});
  }
  function svCard(r,chat){
-  const bn=okImg(r.banner_url)?r.banner_url:okImg(r.avatar_url)?r.avatar_url:'';
+  const bn=okImg(r.cover_url)?r.cover_url:okImg(r.banner_url)?r.banner_url:okImg(r.avatar_url)?r.avatar_url:'';
   const un=chat&&chat.unread>0?`<span class="svu">${chat.unread>99?'99+':chat.unread}</span>`:'';
   const pr=r.price>0&&!r.joined?`<span class="svp">💎 ${r.price} B</span>`:'';
   const tl=r.parent_id?'<span class="svn priv">PRIVÉ</span>':r.watching?'<span class="svn live">● LIVE</span>':isNew(r)?'<span class="svn">NOUVEAU</span>':'';
-  return `<div class="svc" data-svr="${r.id}" data-n="${esc((r.name||'').toLowerCase())}"><div class="svpo">${bn?`<div class="svb">${imgTag(bn)}</div>`:`<div class="svb svem">${esc(r.emoji||'🎬')}</div>`}<span class="svplay"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M8 5.5v13l11-6.5z" fill="#fff"/></svg></span><div class="svtl">${tl}${un}</div><div class="svtr"><span class="svm">${IC.usr} ${r.members}</span></div>${pr?`<div class="svbl">${pr}</div>`:''}</div><div class="svnm">${esc(r.name)}${r.official?'<i class="rmo">✔</i>':''}</div></div>`;
+  return `<div class="svc" data-svr="${r.id}" data-n="${esc((r.name||'').toLowerCase())}"><div class="svpo">${bn?`<div class="svb">${imgTag(bn)}</div>`:`<div class="svb svem">${esc(r.emoji||'🎬')}</div>`}${r.viewers>0?`<div class="svtr"><span class="svm">${IC.usr} ${r.viewers}</span></div>`:''}${pr?`<div class="svbl">${pr}</div>`:''}</div><div class="svnm">${esc(r.name)}</div></div>`;
  }
 
  function gamesHero(){
@@ -9591,6 +9598,14 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
   let L=[];try{L=G.list()||[]}catch(e){}
   if(!L.length)return '';
   return `<div class="svgh" id="svGames"><div class="svgs">${L.map((g,i)=>`<div class="svgc${i?'':' on'}">${g.img?`<img src="${esc(g.img)}" alt="" draggable="false">`:'<div class="svgph">🎮</div>'}<div class="svgi"><span class="svgt">${esc(g.tag||'Jeu')}</span><b>${esc(g.name)}</b><small>${esc(g.desc||'')}</small></div><span class="svgp">Jouer</span></div>`).join('')}</div>${L.length>1?`<div class="svgd">${L.map((g,i)=>`<i class="${i?'':'on'}"></i>`).join('')}</div>`:''}</div>`;
+ }
+ /* le bandeau de jeux est dans la partie FIXE du haut : seuls les animes défilent */
+ function svGamesSync(){
+  const t=document.getElementById('svTop');if(!t)return;
+  const h=gamesHero();
+  if((t.dataset.gk||'')===h&&(!h||t.querySelector('#svGames')))return;
+  t.dataset.gk=h;const o=t.querySelector('#svGames');if(o)o.remove();
+  if(h)t.insertAdjacentHTML('beforeend',h);
  }
  let GR=0,GI=0;
  function gamesRun(){
@@ -9601,6 +9616,8 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
   const go=i=>{GI=(i+sl.length)%sl.length;sl.forEach((x,k)=>x.classList.toggle('on',k===GI));dt.forEach((d,k)=>d.classList.toggle('on',k===GI))};
   const tick=()=>{clearInterval(GR);GR=setInterval(()=>{const e=document.getElementById('svGames');if(!e||!e.offsetParent){clearInterval(GR);GR=0;return}go(GI+1)},4500)};
   go(GI);tick();
+  if(el.dataset.b)return;el.dataset.b='1';
+  el.addEventListener('click',()=>{try{typeof openWorld==='function'&&openWorld()}catch(_){}});
   let x0=null;
   el.addEventListener('touchstart',ev=>{x0=ev.touches[0].clientX},{passive:true});
   el.addEventListener('touchend',ev=>{if(x0==null)return;const dx=ev.changedTouches[0].clientX-x0;x0=null;if(Math.abs(dx)>45){go(GI+(dx<0?1:-1));tick()}},{passive:true});
@@ -9610,8 +9627,30 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
   const G=window.VYG;if(!G||Date.now()-GT<60000)return;GT=Date.now();
   const before=(()=>{try{return G.list().map(g=>g.id).join(',')}catch(e){return ''}})();
   Promise.resolve(G.load()).then(()=>{
-   try{const after=G.list().map(g=>g.id).join(',');if(after!==before&&curScreen==='chat'&&filter==='group'){const el=document.getElementById('svGames');const h=gamesHero();if(el&&h){el.outerHTML=h;gamesRun()}else if(!el&&h)renderChats()}}catch(e){}
+   try{const after=G.list().map(g=>g.id).join(',');if(after!==before&&curScreen==='chat'&&filter==='group'){svGamesSync();gamesRun()}}catch(e){}
   }).catch(()=>{});
+ }
+ /* nombre de personnes réellement présentes dans le salon en ce moment (jamais de faux chiffre) */
+ async function viewersLoad(){
+  if(!me||!navigator.onLine)return;
+  try{const r=await TO(sb.rpc('vyro_rooms_viewers'));if(r.error||!Array.isArray(r.data))return;
+   const m={};r.data.forEach(x=>{m[x.id]=+x.n});let ch=false;
+   RM.list.forEach(x=>{const v=m[x.id]||0;if((x.viewers||0)!==v){x.viewers=v;ch=true}});
+   if(ch){rmSave();if(curScreen==='chat'&&filter==='group')renderChats()}}catch(e){}
+ }
+ setInterval(()=>{if(!document.hidden&&curScreen==='chat'&&filter==='group')viewersLoad()},20000);
+ let VPI=0,VPR=null;
+ window.__viewOn=function(id){
+  try{clearInterval(VPI);VPR=id;const ping=()=>{if(!document.hidden&&navigator.onLine)sb.rpc('vyro_room_ping',{p_id:id,p_on:true}).then(()=>{},()=>{})};ping();VPI=setInterval(ping,40000)}catch(e){}
+ };
+ window.__viewOff=function(){
+  try{clearInterval(VPI);VPI=0;if(VPR){const id=VPR;VPR=null;sb.rpc('vyro_room_ping',{p_id:id,p_on:false}).then(()=>{},()=>{})}}catch(e){}
+ };
+ /* signature de ce que la page Salons affiche : si rien n'a changé, on ne redessine pas (plus fluide) */
+ function svSig(){
+  try{const un={};(chats||[]).forEach(c=>{if(c.unread)un[c.id]=c.unread});
+   const g=(()=>{try{return window.VYG?window.VYG.list().map(x=>x.id+(x.img||'')).join(','):''}catch(e){return ''}})();
+   return JSON.stringify([RM.list.map(r=>[r.id,r.name,r.kind,r.cover_url,r.banner_url,r.avatar_url,r.price,r.watching,r.viewers||0,r.joined,r.new_flag,r.parent_id,r.official]),un,g,RM.ts?1:0])}catch(e){return ''}
  }
  function decorate(){
   const L=$('#chatList');if(!L||filter!=='group'||q)return;
@@ -9621,12 +9660,11 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
   const byId={};(chats||[]).forEach(c=>{byId[c.id]=c});
   const rooms=RM.list.filter(r=>r.category!=='general').sort((a,b)=>(b.created||0)-(a.created||0));
   const row=list=>`<div class="svr">${list.map(r=>svCard(r,byId[r.id])).join('')}</div>`;
-  const sec=(t,inner,cls,more)=>`<section class="svs2${cls?' '+cls:''}"><div class="svsec"><b>${t}</b>${more?'<button type="button" class="svmore" data-more="1">Voir +</button>':''}</div>${inner}</section>`;
+  const sec=(t,inner,cls,more)=>`<section class="svs2${cls?' '+cls:''}"><div class="svsec"><b>${t}</b></div>${inner}</section>`;
   const pub=rooms.filter(r=>!r.parent_id),priv=rooms.filter(r=>r.parent_id);
   const fresh=pub.filter(isNew),animes=pub.filter(r=>r.kind!=='film'),films=pub.filter(r=>r.kind==='film');
-  let h=gamesHero();
-  h+=`<div class="rmch" id="rmCh"><button type="button" id="rmMy" class="my">${IC.cal}<span>Mes séances</span></button></div>`;
-  if(fresh.length)h+=sec('Nouveau',row(fresh),'',fresh.length>3);
+  svGamesSync();
+  let h='';
   if(animes.length)h+=sec('Animes',row(animes),'',animes.length>3);
   if(films.length)h+=sec('Films',row(films),'',films.length>3);
   if(priv.length)h+=sec('Mes salles privées',row(priv),'',priv.length>3);
@@ -9637,6 +9675,7 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
   if(w)L.appendChild(w);
   L.insertAdjacentHTML('beforeend','<div style="height:96px"></div>');
   svFilter();
+  SV.sig=svSig();
  }
  /* ---------------- paramètres : bouton engrenage dans Profil (remplace la palette) ---------------- */
  try{
@@ -9678,6 +9717,16 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&Date.now()-CBT>60000){CBT=Date.now();Object.keys(CBD).forEach(k=>delete CBD[k]);try{cbnLoad()}catch(e){}}});
  const _rc=renderChats;
  renderChats=function(){
+  /* Salons déjà dessinés et rien de changé : on ne refait pas la liste (évite saccades et clignotements) */
+  try{
+   if(filter==='group'&&curScreen==='chat'&&!q){
+    const L0=$('#chatList');
+    if(L0&&L0.querySelector('.svs2')&&SV.sig&&SV.sig===svSig()){
+     const tot=chats.reduce((s,c)=>s+c.unread,0),nb=$('#nbChat');if(nb){nb.hidden=!tot;nb.textContent=tot>99?'99+':tot}
+     loadRooms(false);return;
+    }
+   }
+  }catch(e){}
   const r=_rc.apply(this,arguments);
   try{
    cbnApply();cbnLoad();
@@ -10526,6 +10575,7 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
   if(!r){W.room=null;ui();return}
   try{salonHead(r)}catch(e){}
   W.room=r;W.url=r.watch_url||'';W.title=r.watch_title||'';W.host=r.watch_host||null;
+  try{window.__viewOn&&window.__viewOn(id)}catch(e){}
   openChan(id);ui();loadAccess(id);loadEvents();loadPoll();loadRoomMedia(id);clearInterval(W.tm);W.tm=setInterval(()=>{renderEvs();accTick()},30000);
  }
  const _ot=openThread;
@@ -10541,7 +10591,7 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
  const _sbd=sendBody;
  sendBody=function(t,c){const x=c||cur;if(x&&x.type==='group'){const rr=RM.by[x.id];if((rr&&rr.category==='anime')||(W.room&&W.room.id===x.id&&W.room.category==='anime')){toast('Dans ce salon, on regarde ensemble : la discussion est dans Otaku Niger');return Promise.resolve(false)}}return _sbd.apply(this,arguments)};
  const _lt=leaveThread;
- leaveThread=function(){try{wpReset()}catch(e){}return _lt.apply(this,arguments)};
+ leaveThread=function(){try{wpReset()}catch(e){}try{window.__viewOff&&window.__viewOff()}catch(e){}return _lt.apply(this,arguments)};
 
  /* ---------------- style ---------------- */
  const css=`
@@ -10922,8 +10972,13 @@ html[data-forced="1"] #s-chat #chatList .chat.otk:not(.hasbn)::after{display:non
 .svr .svc{width:30.5%!important;max-width:none!important;min-width:104px;aspect-ratio:auto!important}
 .svr{gap:10px}
 .svmore{border:0;border-radius:6px;background:#7c3aed;color:#fff;font-weight:800;font-size:12px;letter-spacing:.03em;padding:6px 12px;text-transform:uppercase}
-.svs2.open .svr{display:grid;grid-template-columns:repeat(3,1fr);gap:14px 10px;overflow:visible;padding-bottom:6px}
-.svs2.open .svr .svc{width:auto!important;min-width:0}
+.svs2 .svr{display:grid!important;grid-template-columns:repeat(3,1fr);gap:14px 10px;overflow:visible!important;padding-bottom:6px;scroll-snap-type:none}
+.svs2 .svr .svc{width:auto!important;min-width:0!important}
+.svmore{display:none!important}
+/* page Salons fixe : seule la liste défile, aucun rebond ni déplacement de la page */
+#s-chat.rmsal,#s-chat.rmsal #chatScroll{overflow:hidden!important;overscroll-behavior:none}
+#s-chat.rmsal #chatList{overscroll-behavior:none!important;overflow-x:hidden!important}
+#s-chat.rmsal #svTop{position:relative;z-index:3;flex:none}
 
 /* ===== bandeau de jeux : une seule affiche qui défile ===== */
 .svgh{display:block!important;position:relative;overflow:visible!important;margin:12px 0 2px!important;padding:0!important;scroll-snap-type:none!important;cursor:pointer}
@@ -11278,5 +11333,36 @@ boot();
 })();
 
 </script>
+<style id="v93">
+/* Chat : les boutons glisser (épingler/supprimer) ne doivent jamais prendre de place dans la ligne */
+#s-chat #chatList .chat.hasbn>.swa,#s-chat #chatList .chat>.swa{position:absolute!important}
+/* Chat : plus de cœur violet ni de sablier (Vibes) */
+.vib,#tVib{display:none!important}
+/* Chat : textes lisibles sur les bandeaux */
+#s-chat #chatList .chat .cm{flex:1 1 auto;min-width:0}
+#s-chat #chatList .chat .r1 b{font-size:17px;font-weight:800}
+#s-chat #chatList .chat .lm{font-size:13.5px!important;font-weight:600}
+#chatList .hasbn .cbn::after,#s-chat #chatList .chat .cbn::after{background:linear-gradient(90deg,rgba(6,2,16,.9) 0%,rgba(6,2,16,.72) 55%,rgba(6,2,16,.4) 100%)!important}
+#s-chat #chatList .chat.hasbn .r1 b,#s-chat #chatList .chat.hasbn .lm,#s-chat #chatList .chat.hasbn .tm{text-shadow:0 1px 3px rgba(0,0,0,.95),0 0 8px rgba(0,0,0,.7)}
+#s-chat #chatList .chat.otk.hasimg::before{background:linear-gradient(90deg,rgba(8,4,24,.92) 0%,rgba(8,4,24,.78) 55%,rgba(8,4,24,.45) 100%)!important}
+#s-chat #chatList .chat.otk.hasimg *{text-shadow:0 1px 4px rgba(0,0,0,.95),0 0 10px rgba(0,0,0,.75)}
+/* Salons : bandeau de jeux plus petit (comme Otaku Niger) */
+.svgs{height:112px!important;border-radius:20px!important}
+.svgi{left:14px!important;right:110px!important;bottom:12px!important}
+.svgi b{font-size:18px!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.svgi small{display:none!important}
+.svgt{margin-bottom:4px!important;font-size:9.5px!important;padding:2px 8px!important}
+.svgp{padding:9px 16px!important;font-size:14px!important;bottom:12px!important}
+.svgh{margin:8px 0 2px!important}
+#rmCh{margin-top:2px}
+.svsec{margin-top:12px!important}
+/* Salons : bandeau de jeux fixe en haut */
+#svTop .svgh{margin:10px 0 4px!important}
+/* Profil : l'en-tête (bandeau, photo, nom, onglets) reste fixe, seul le contenu en dessous défile */
+#s-profile #pScroll{display:flex!important;flex-direction:column!important;overflow:hidden!important;padding:0!important;overscroll-behavior:none}
+#s-profile #pScroll>*{flex:none}
+#s-profile #pScroll>.pdpane:not([hidden]){flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding-bottom:calc(env(safe-area-inset-bottom) + 120px);scrollbar-width:none}
+#s-profile #pScroll>.pdpane::-webkit-scrollbar{display:none}
+</style>
 </body>
 </html>
