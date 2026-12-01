@@ -2672,9 +2672,12 @@ function sheetWallet(){
  let bal=0;try{bal=+localStorage.getItem('vyro_bc_'+(me&&me.id||''))||0}catch(e){}
  const sh=openSheet('Mon portefeuille',`<div class="wal"><div class="wbal"><span class="wcoin bcn"></span><div><b id="walBal">${bal.toLocaleString('fr-FR')}</b><small>BeeCoins</small></div></div>
  <div class="walbuy"><b>Acheter des BeeCoins</b>
-  <p>Envoie ton paiement par <strong>MyNita</strong>, <strong>Amanata</strong> ou <strong>Wave</strong> au numéro :</p>
+  <p class="waltar">1 BeeCoin = 1 F. Choisis combien tu veux envoyer :</p>
+  <div class="pchips wamts" id="walAmts"><button type="button" data-a="500">500</button><button type="button" data-a="1000">1 000</button><button type="button" data-a="2000">2 000</button><button type="button" data-a="5000">5 000</button></div>
+  <input id="walAmt" class="walinp" type="number" inputmode="numeric" min="100" placeholder="Ou un autre montant (en F)">
+  <p class="walget">Tu recevras <b id="walGet">0</b> BeeCoins</p>
+  <p>Envoie ce montant par <strong>MyNita</strong>, <strong>Amanata</strong> ou <strong>Wave</strong> au numéro :</p>
   <button type="button" class="walnum" id="walNum"><span id="walPh">+227 97 47 08 31</span><em>Copier</em></button>
-  <p class="waltar" id="walTar" hidden></p>
   <p>Garde la capture du reçu, puis appuie ci-dessous pour l’envoyer. Tes BeeCoins arrivent après vérification.</p>
   <button type="button" class="btn-p" id="walPay">J’ai payé — envoyer la preuve</button></div>
  <div id="walReqBox"></div>
@@ -2698,19 +2701,24 @@ function sheetWallet(){
  (async()=>{try{const r=await sb.rpc('vyro_coin_info');if(r.error||!r.data)return;if(r.data.phone){PH=r.data.phone;const e=$('#walPh');if(e)e.textContent=fmtPh(PH)}
   const t=$('#walTar');if(t&&r.data.tarif){t.textContent=r.data.tarif;t.hidden=false}}catch(e){}})();
  $('#walNum').onclick=async()=>{try{await navigator.clipboard.writeText(PH.replace(/[^0-9+]/g,''));toast('Numéro copié')}catch(e){toast(fmtPh(PH))}};
- $('#walPay').onclick=()=>sheetPay(PH);
+ const amtEl=$('#walAmt'),getEl=$('#walGet');
+ const amtSync=()=>{const n=Math.max(0,Math.round(+amtEl.value||0));getEl.textContent=n.toLocaleString('fr-FR');$('#walAmts').querySelectorAll('button').forEach(x=>x.classList.toggle('on',+x.dataset.a===n))};
+ $('#walAmts').onclick=e=>{const b=e.target.closest('[data-a]');if(!b)return;amtEl.value=b.dataset.a;amtSync()};
+ amtEl.addEventListener('input',amtSync);
+ $('#walPay').onclick=()=>{const n=Math.round(+amtEl.value||0);if(n<100){toast('Choisis un montant (minimum 100 F)');amtEl.focus();return}sheetPay(PH,n)};
  const STL={pending:['En attente','#f59e0b'],approved:['Validée','#22c55e'],rejected:['Refusée','#fb7185']},MN={wave:'Wave',mynita:'MyNita',amanata:'Amanata'};
  (async()=>{try{const r=await sb.rpc('vyro_coin_requests_mine');const box=$('#walReqBox');if(!box||r.error||!r.data||!r.data.length)return;
   box.innerHTML='<div class="wsec">Mes demandes</div>'+r.data.map(q=>{const st=STL[q.status]||['',''];return `<div class="walh"><div><b>${esc(MN[q.method]||q.method)} · ${(+q.amount_fcfa).toLocaleString('fr-FR')} F</b><small>${new Date(q.created_at).toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit'})}${q.status==='rejected'&&q.note?' · '+esc(q.note):''}</small></div><span style="color:${st[1]}">${st[0]}${q.status==='approved'&&q.coins?' +'+(+q.coins).toLocaleString('fr-FR'):''}</span></div>`}).join('')}catch(e){}})();
 }
 /* envoi de la preuve de paiement (MyNita / Amanata / Wave) : validée par l'admin, qui crédite les BeeCoins */
-function sheetPay(ph){
+function sheetPay(ph,amt0){
  let method='wave',file=null,busy=false;
  openSheet('Envoyer ma preuve',`<div class="wal payf">
   <label class="pl">Paiement fait par</label>
   <div class="pchips" id="payM"><button type="button" data-m="wave" class="on">Wave</button><button type="button" data-m="mynita">MyNita</button><button type="button" data-m="amanata">Amanata</button></div>
   <label class="pl" for="payAmt">Montant envoyé (FCFA)</label>
-  <input id="payAmt" type="number" inputmode="numeric" min="100" placeholder="Ex : 1000">
+  <input id="payAmt" type="number" inputmode="numeric" min="100" placeholder="Ex : 1000" value="${amt0||''}">
+  <small class="payget">1 F = 1 BeeCoin · tu recevras <b id="payGet">0</b> BeeCoins</small>
   <label class="pl" for="payRef">Numéro de transaction (facultatif)</label>
   <input id="payRef" type="text" maxlength="60" autocomplete="off" placeholder="Référence du reçu">
   <label class="pl">Capture du reçu</label>
@@ -2724,6 +2732,7 @@ function sheetPay(ph){
  $('#payM').onclick=e=>{const b=e.target.closest('[data-m]');if(!b)return;method=b.dataset.m;$('#payM').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b))};
  $('#payFile').onclick=()=>$('#payIn').click();
  $('#payBack').onclick=()=>sheetWallet();
+ const gs=()=>{const n=Math.max(0,Math.round(+$('#payAmt').value||0));$('#payGet').textContent=n.toLocaleString('fr-FR')};$('#payAmt').addEventListener('input',gs);gs();
  $('#payIn').onchange=e=>{const f=e.target.files&&e.target.files[0];if(!f)return;
   if(!/^image\//.test(f.type)){msg('Choisis une image (capture d’écran).',false);return}
   file=f;const u=URL.createObjectURL(f);const im=$('#payPrev');im.src=u;im.hidden=false;$('#payFt').textContent='Changer la capture'};
@@ -7870,12 +7879,7 @@ ${R('.avgz')}{animation:avrg 8s ease-in-out infinite}
  }
  {
   const _sw=sheetWallet;
-  sheetWallet=function(){const r=_sw.apply(this,arguments);const w=document.querySelector('#sh .wal');
-   if(w&&!document.getElementById('walMs')){const a=document.getElementById('walShop');
-    const h='<button type="button" class="btn-o" id="walMs" style="width:100%;margin:0 0 10px">🎯 Missions du jour</button>';
-    if(a)a.insertAdjacentHTML('afterend',h);else w.insertAdjacentHTML('afterbegin',h);
-    document.getElementById('walMs').onclick=()=>{closeSheet();setTimeout(openMissions,250)};dot()}
-   return r};
+  sheetWallet=function(){return _sw.apply(this,arguments)};
  }
 
  /* ---------------- avatar à l'inscription + démarrage ---------------- */
@@ -11404,6 +11408,10 @@ boot();
 .pchips{display:flex;gap:8px}.pchips button{flex:1;padding:11px 0;border-radius:14px;border:1.5px solid rgba(168,85,247,.4);background:transparent;color:inherit;font-weight:800;font-size:14px}.pchips button.on{background:#a855f7;border-color:#a855f7;color:#fff}
 .payfile{width:100%;padding:13px;border-radius:14px;border:1.5px dashed rgba(168,85,247,.6);background:rgba(255,255,255,.05);color:inherit;font-weight:700;font-size:14px}
 .payf .btn-o{color:#6d28d9;font-weight:700;border-color:#a855f7}
+.wamts{margin:6px 0 8px}.walinp{width:100%;padding:12px 14px;border-radius:14px;border:1px solid rgba(168,85,247,.4);background:rgba(255,255,255,.06);color:inherit;font-size:16px;outline:none;box-sizing:border-box}
+.walbuy .pchips button{padding:10px 0;font-size:14px}
+.walget{font-size:15px!important;font-weight:700}.walbuy .walget b{display:inline;color:#22c55e;font-size:18px;margin:0}
+.payget{display:block;margin:6px 2px 0;opacity:.85}.payget b{color:#22c55e}
 #payPrev{display:block;max-width:100%;max-height:34vh;margin:10px auto 0;border-radius:12px;object-fit:contain}
 #payMs{display:block;margin:10px 2px 0;font-size:13px;font-weight:700}#payMs.ok{color:#22c55e}#payMs.err{color:#fb7185}
 /* Salons : bandeau de jeux fixe en haut */
