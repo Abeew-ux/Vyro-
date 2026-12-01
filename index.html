@@ -1333,6 +1333,7 @@ i.lk .ic{width:13px;height:13px}
    <div class="row" data-go="security"><span class="ri" data-i="shield"></span><div class="rt"><b>Sécurité</b><small>Mot de passe, vérification…</small></div><span class="ico mut" data-i="chev"></span></div><div class="row" id="rowBackup"><span class="ri" data-i="download"></span><div class="rt"><b>Sauvegarde des discussions</b><small>Exporter ou restaurer tes messages</small></div><span class="ico mut" data-i="chev"></span></div>
    <div class="row" data-go="follows"><span class="ri" data-i="userplus"></span><div class="rt"><b>Mes abonnements</b><small>Gérer mes abonnements et abonnés</small></div><span class="ico mut" data-i="chev"></span></div>
    <div class="row" data-go="wallet"><span class="ri" data-i="db"></span><div class="rt"><b>Mon portefeuille</b><small>Mes BeeCoins et cadeaux</small></div><span class="ico mut" data-i="chev"></span></div>
+   <div class="row" id="rowDl"><span class="ri" data-i="download"></span><div class="rt"><b>Mes téléchargements</b><small>Épisodes enregistrés sur ce téléphone</small></div><span class="ico mut" data-i="chev"></span></div>
   </div>
   <div class="sec"><span class="ico" data-i="bars"></span>Préférences</div>
   <div class="card">
@@ -2754,7 +2755,7 @@ function sheetPay(ph,amt0){
    toast('Preuve envoyée. Tu seras crédité après vérification.');sheetWallet();return;
   }catch(e){
    const m=String((e&&e.message)||'');
-   msg(m.includes('too_many_pending')?'Tu as déjà 3 demandes en attente.':m.includes('bad_amount')?'Montant invalide.':'Envoi impossible. Vérifie ta connexion et réessaie.',false);
+   msg(m.includes('dup_ref')?'Cette référence de transaction a déjà été envoyée.':m.includes('too_many_pending')?'Tu as déjà 3 demandes en attente.':m.includes('bad_amount')?'Montant invalide.':'Envoi impossible. Vérifie ta connexion et réessaie.',false);
   }
   busy=false;const g=$('#paySend');if(g)g.disabled=false;
  };
@@ -9624,12 +9625,12 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
    if((chats||[]).some(c=>c.id===id))openThread(id);else toast('Impossible d’ouvrir ce salon');
   }).catch(e=>toast(/full/.test((e&&e.message)||'')?'Salon complet':'Impossible d’ouvrir ce salon')).then(()=>{SV.busy=false});
  }
- function svCard(r,chat){
+ function svCard(r,chat,x){
   const bn=okImg(r.cover_url)?r.cover_url:okImg(r.banner_url)?r.banner_url:okImg(r.avatar_url)?r.avatar_url:'';
   const un=chat&&chat.unread>0?`<span class="svu">${chat.unread>99?'99+':chat.unread}</span>`:'';
   const pr=r.price>0&&!r.joined?`<span class="svp">💎 ${r.price} B</span>`:'';
   const tl=r.parent_id?'<span class="svn priv">PRIVÉ</span>':r.watching?'<span class="svn live">● LIVE</span>':isNew(r)?'<span class="svn">NOUVEAU</span>':'';
-  return `<div class="svc" data-svr="${r.id}" data-n="${esc((r.name||'').toLowerCase())}"><div class="svpo">${bn?`<div class="svb">${imgTag(bn)}</div>`:`<div class="svb svem">${esc(r.emoji||'🎬')}</div>`}${r.viewers>0?`<div class="svtr"><span class="svm">${IC.usr} ${r.viewers}</span></div>`:''}${pr?`<div class="svbl">${pr}</div>`:''}</div><div class="svnm">${esc(r.name)}</div></div>`;
+  return `<div class="svc" data-svr="${r.id}" data-n="${esc((r.name||'').toLowerCase())}"><div class="svpo">${bn?`<div class="svb">${imgTag(bn)}</div>`:`<div class="svb svem">${esc(r.emoji||'🎬')}</div>`}${r.viewers>0?`<div class="svtr"><span class="svm">${IC.usr} ${r.viewers}</span></div>`:''}${pr?`<div class="svbl">${pr}</div>`:''}${x&&x.bar!=null?`<div class="cwp"><i style="width:${x.bar}%"></i></div>`:''}</div><div class="svnm">${esc(r.name)}</div>${x&&x.sub?`<div class="svsub">${esc(x.sub)}</div>`:''}</div>`;
  }
 
  function gamesHero(){
@@ -9685,15 +9686,50 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
  window.__viewOff=function(){
   try{clearInterval(VPI);VPI=0;if(VPR){const id=VPR;VPR=null;sb.rpc('vyro_room_ping',{p_id:id,p_on:false}).then(()=>{},()=>{})}}catch(e){}
  };
+ /* ---- Ma liste + Continuer à regarder ---- */
+ const LS={fav:new Set(),cw:[],ts:0,ld:null};
+ const lsKey=()=>'vyro_lists_'+(me&&me.id||'x');
+ function lsCache(){
+  if(!me||LS.ld===me.id)return;LS.ld=me.id;LS.fav=new Set();LS.cw=[];
+  try{const c=JSON.parse(localStorage.getItem(lsKey())||'null');if(c){LS.fav=new Set(c.fav||[]);LS.cw=c.cw||[]}}catch(e){}
+ }
+ function lsSave(){try{localStorage.setItem(lsKey(),JSON.stringify({fav:[...LS.fav],cw:LS.cw}))}catch(e){}}
+ function lsSig(){return [...LS.fav].sort().join(',')+'|'+LS.cw.map(e=>e.mid+':'+Math.round((e.pos||0)/30)).join(',')}
+ function lsRepaint(){try{if(curScreen==='chat'&&filter==='group')renderChats()}catch(e){}}
+ async function lsRefresh(force){
+  if(!me||!navigator.onLine)return;
+  if(!force&&Date.now()-LS.ts<60000)return;LS.ts=Date.now();
+  try{
+   const [f,w]=await Promise.all([
+    TO(sb.from('vyro_room_favs').select('conversation_id')),
+    TO(sb.from('vyro_watch_progress').select('media_id,conversation_id,pos,dur,updated_at,vyro_room_media(title,season,episode)').order('updated_at',{ascending:false}).limit(12))]);
+   const before=lsSig();
+   if(!f.error&&Array.isArray(f.data))LS.fav=new Set(f.data.map(x=>x.conversation_id));
+   if(!w.error&&Array.isArray(w.data))LS.cw=w.data.map(x=>{const m=Array.isArray(x.vyro_room_media)?x.vyro_room_media[0]:x.vyro_room_media;return {mid:x.media_id,cid:x.conversation_id,pos:x.pos,dur:x.dur,at:x.updated_at,title:m&&m.title||'',season:m&&m.season,episode:m&&m.episode}});
+   lsSave();if(lsSig()!==before)lsRepaint();
+  }catch(e){}
+ }
+ window.__lists={
+  isFav:cid=>LS.fav.has(cid),
+  async toggle(cid){const {data,error}=await sb.rpc('vyro_fav_toggle',{p_cid:cid});if(error)throw error;data?LS.fav.add(cid):LS.fav.delete(cid);lsSave();lsRepaint();return !!data},
+  cwPos(mid){const e=LS.cw.find(x=>x.mid===mid);return e?e.pos:0},
+  cwSet(mid,cid,pos,dur,m){
+   LS.cw=LS.cw.filter(x=>x.mid!==mid);
+   if(pos>=10&&!(dur>60&&pos>=dur-20))LS.cw.unshift({mid,cid,pos,dur,at:new Date().toISOString(),title:m&&m.title||'',season:m&&m.season,episode:m&&m.episode});
+   LS.cw=LS.cw.slice(0,12);lsSave();
+  },
+  refresh:lsRefresh
+ };
+ const fmtT=t=>{t=Math.max(0,Math.floor(t));const h=Math.floor(t/3600),m=Math.floor(t%3600/60),s=t%60;return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(s).padStart(2,'0')};
  /* signature de ce que la page Salons affiche : si rien n'a changé, on ne redessine pas (plus fluide) */
  function svSig(){
   try{const un={};(chats||[]).forEach(c=>{if(c.unread)un[c.id]=c.unread});
    const g=(()=>{try{return window.VYG?window.VYG.list().map(x=>x.id+(x.img||'')).join(','):''}catch(e){return ''}})();
-   return JSON.stringify([RM.list.map(r=>[r.id,r.name,r.kind,r.cover_url,r.banner_url,r.avatar_url,r.price,r.watching,r.viewers||0,r.joined,r.new_flag,r.parent_id,r.official]),un,g,RM.ts?1:0])}catch(e){return ''}
+   return JSON.stringify([lsSig(),RM.list.map(r=>[r.id,r.name,r.kind,r.cover_url,r.banner_url,r.avatar_url,r.price,r.watching,r.viewers||0,r.joined,r.new_flag,r.parent_id,r.official]),un,g,RM.ts?1:0])}catch(e){return ''}
  }
  function decorate(){
   const L=$('#chatList');if(!L||filter!=='group'||q)return;
-  rmSeed();svTop();gamesRefresh();
+  rmSeed();svTop();gamesRefresh();lsCache();lsRefresh();
   RM.cat='all';
   const w=L.querySelector('.wchat');
   const byId={};(chats||[]).forEach(c=>{byId[c.id]=c});
@@ -9704,6 +9740,10 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
   const fresh=pub.filter(isNew),animes=pub.filter(r=>r.kind!=='film'),films=pub.filter(r=>r.kind==='film');
   svGamesSync();
   let h='';
+  const cwl=LS.cw.map(e=>({e,r:RM.by[e.cid]})).filter(x=>x.r);
+  if(cwl.length)h+=sec('Continuer à regarder',`<div class="svr">${cwl.map(({e,r})=>svCard(r,byId[r.id],{bar:e.dur?Math.min(100,Math.max(3,Math.round(e.pos/e.dur*100))):null,sub:(e.season?'S'+e.season+' · ':'')+(e.episode!=null?'Ép.'+e.episode+' · ':'')+fmtT(e.pos)})).join('')}</div>`,'svcw');
+  const fvl=rooms.filter(r=>LS.fav.has(r.id));
+  if(fvl.length)h+=sec('Ma liste',row(fvl),'svfv');
   if(animes.length)h+=sec('Animes',row(animes),'',animes.length>3);
   if(films.length)h+=sec('Films',row(films),'',films.length>3);
   if(priv.length)h+=sec('Mes salles privées',row(priv),'',priv.length>3);
@@ -9924,7 +9964,7 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
   <div class="weps" id="wEps" hidden></div>
   <div class="wlock" id="wLock" hidden><span>🔒</span><div class="wlt"><b>Salon payant</b><small id="wLockT"></small></div><button type="button" id="wLockB">S’abonner</button></div>
   <div class="wpass" id="wPass" hidden><span>💎</span><div class="wlt"><small id="wPassT"></small></div><button type="button" id="wPassB">Renouveler</button></div>
-  <div class="wact" id="wAct" hidden><button type="button" id="wAInv">${IC.inv}<span>Inviter</span></button><button type="button" id="wADl">${IC.dl}<span>Télécharger</span></button><button type="button" id="wAPriv">${IC.lock}<span>Privé</span></button><button type="button" id="wAClose" hidden>${IC.x}<span>Fermer</span></button></div>
+  <div class="wact" id="wAct" hidden><button type="button" id="wAInv">${IC.inv}<span>Inviter</span></button><button type="button" id="wADl">${IC.dl}<span>Télécharger</span></button><button type="button" id="wAFav"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M6 3h12v18l-6-4-6 4z"/></svg><span>Ma liste</span></button><button type="button" id="wAPriv">${IC.lock}<span>Privé</span></button><button type="button" id="wAClose" hidden>${IC.x}<span>Fermer</span></button></div>
   <div id="wEvs"></div><div id="wPoll"></div>`;
  $('#tMsgs').before(wp);
  const wc=document.createElement('div');wc.id='wChat';
@@ -9945,6 +9985,7 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
   const hm=!!(W.media&&W.media.length);
   $('#wIdle').hidden=!(has&&!on&&!lk&&!hm);$('#wAct').hidden=!has||lk;
   try{epsPaint(has&&!lk,hm,on)}catch(e){}
+  try{favPaint()}catch(e){}
   try{const pv=!!(W.room&&W.room.is_public===false);$('#wAPriv').hidden=pv;$('#wAClose').hidden=!pv}catch(e){}
   $('#wLock').hidden=!lk;
   if(lk){const a=W.acc||{};$('#wLockT').textContent='💎 '+(a.price||'?')+' BeeCoins / 30 jours · gratuit avec VYRO Plus'}
@@ -9966,6 +10007,8 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
   setSub();
   cmSync();
  }
+ function favPaint(){const b=$('#wAFav');if(!b||!W.room||!window.__lists)return;const on=window.__lists.isFav(W.room.id);b.classList.toggle('on',on);b.querySelector('span').textContent=on?'Dans ma liste':'Ma liste'}
+ $('#wAFav').onclick=async()=>{const r=W.room;if(!r||!window.__lists)return;if(!navigator.onLine){toast('Pas de connexion');return}const b=$('#wAFav');b.disabled=true;try{const on=await window.__lists.toggle(r.id);toast(on?'Ajouté à Ma liste ✅ Tu seras prévenu des nouveaux épisodes':'Retiré de Ma liste')}catch(e){toast('Impossible pour le moment')}b.disabled=false;favPaint()};
  function setSub(){
   let n=1;try{n=Math.max(1,Object.keys(W.ch.presenceState()).length)}catch(e){}
   $('#wSb').textContent=`👥 ${n} en train de regarder${W.room&&W.room.is_public&&!canCtl()?' · l’hôte contrôle':''}`;
@@ -10231,6 +10274,23 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
   dlFoot();
  }
  $('#wADl').onclick=()=>{if(W.room)dlSheet()};
+ function dlAll(){
+  const meta=dlMeta(),ids=Object.keys(meta).filter(k=>meta[k]&&meta[k].size>0);
+  const by={};ids.forEach(k=>{const n=meta[k].rname||'Salon';(by[n]=by[n]||[]).push(k)});
+  const row=k=>{const m=meta[k];return '<div class="mdep dlrow" data-k="'+esc(k)+'"><span class="mdn">🎬</span><span class="mdt">'+esc(m.label||m.title||'Épisode')+'<small class="dls">'+(m.done?dlMB(m.size)+' · dans l’appli':'Interrompu · '+Math.round((m.total?m.size/m.total:0)*100)+'%')+'</small></span><span class="dla">'+(m.done?'<button type="button" class="dlb ok" data-a="play">▶</button>':'')+'<button type="button" class="dlb" data-a="del" aria-label="Supprimer">🗑</button></span></div>'};
+  const ok=dlOk();
+  const s=openSheet('💾 Mes téléchargements',(ids.length?'<div class="mdbox" id="dlAllBox">'+Object.keys(by).map(n=>'<div class="mdss">'+esc(n)+'</div>'+by[n].map(row).join('')).join('')+'</div>':'<p class="rmempty">Aucun téléchargement pour l’instant.</p><p class="rmnote">Ouvre un salon, puis touche « Télécharger » pour regarder sans connexion.</p>')+(ok?'':'<p class="rmnote">🔒 Télécharger de nouveaux épisodes est réservé aux abonnés <b>VYRO Plus 1 mois</b>.</p><button type="button" class="cta" id="dlaPlus">✨ Voir VYRO Plus</button>')+'<p class="rmnote" id="dlFoot"></p>');
+  const pb=s.querySelector('#dlaPlus');if(pb)pb.onclick=()=>{closeSheet();try{openPlus()}catch(e){}};
+  const box=s.querySelector('#dlAllBox');
+  if(box)box.onclick=async ev=>{
+   const b=ev.target.closest('[data-a]');if(!b)return;
+   const r=b.closest('[data-k]'),k=r.dataset.k;
+   if(b.dataset.a==='play')dlPlay(k);
+   else if(b.dataset.a==='del'&&confirm('Supprimer ce téléchargement du téléphone ?')){await dlDel(k);r.remove();dlFoot();if(!box.querySelector('[data-k]'))box.innerHTML='<p class="rmempty">Aucun téléchargement.</p>'}
+  };
+  dlFoot();
+ }
+ const _rd=document.getElementById('rowDl');if(_rd)_rd.onclick=()=>{if(me)dlAll()};
 
  /* --- invitation : amis avec VYRO Plus --- */
  async function invSheet(){
@@ -10299,7 +10359,18 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
 
 
  /* --- lecteur --- */
+ function saveProg(){
+  const a=W.ad;if(!a||a.kind!=='v'||!window.__lists)return;
+  const mm=(W.media||[]).find(x=>x.id===W.pm)||(W.media||[]).find(x=>x.url===W.pu);if(!mm)return;
+  const v=a.v,t=Math.floor(v.currentTime||0),d=Math.floor(v.duration||0);
+  if(!d||!isFinite(d)||(t<10&&!window.__lists.cwPos(mm.id)))return;
+  window.__lists.cwSet(mm.id,(W.room&&W.room.id)||mm.conversation_id,t,d,mm);
+  if(navigator.onLine)Promise.resolve(sb.rpc('vyro_watch_save',{p_media:mm.id,p_pos:t,p_dur:d})).then(()=>{},()=>{});
+ }
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)try{saveProg()}catch(e){}});
  function stopPlayer(){
+  try{saveProg()}catch(e){}
+  clearInterval(W.sv);W.sv=0;
   clearInterval(W.poll);clearInterval(W.hb);W.poll=W.hb=0;
   try{if(W.ad&&W.ad.destroy)W.ad.destroy()}catch(e){}
   W.ad=null;const v=$('#wv');if(v)v.innerHTML='';$('#wOv').hidden=true;
@@ -10319,7 +10390,7 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
  }
  function fail(msg){$('#wOv').hidden=false;$('#wOvB').hidden=true;$('#wOvT').textContent=msg}
  async function loadSource(){
-  stopPlayer();W.err='';
+  stopPlayer();W.err='';W.pm=null;W.pu=W.url;
   const box=$('#wv');box.innerHTML='';
   const url=W.url,id=ytId(url);
   $('#wOvB').hidden=false;$('#wOvT').textContent='';$('#wOv').hidden=true;
@@ -10340,9 +10411,13 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
    const v=document.createElement('video');v.playsInline=true;v.setAttribute('playsinline','');v.setAttribute('webkit-playsinline','');v.controls=true;v.preload='auto';v.src=url;
    v.onerror=()=>fail('Lien non lisible. Utilise un lien YouTube ou un fichier vidéo direct (.mp4, .webm).');
    box.appendChild(v);
+   const mm=(W.media||[]).find(x=>x.url===url);if(mm)W.pm=mm.id;
+   const rp=mm&&window.__lists?window.__lists.cwPos(mm.id):0;
+   if(rp>=30&&canCtl()&&!W.last)v.addEventListener('loadedmetadata',()=>{try{if(v.duration&&rp<v.duration-25){v.currentTime=rp;toast('▶ Reprise à '+fmtT(rp))}}catch(e){}},{once:true});
    W.ad={kind:'v',v,play(){const r=v.play();if(r&&r.catch)r.catch(()=>{W.need=true;needTap()})},pause(){v.pause()},seek(t){try{v.currentTime=t}catch(e){}},time(){return v.currentTime||0},playing(){return !v.paused&&!v.ended},destroy(){try{v.pause();v.removeAttribute('src');v.load()}catch(e){}}};
   }
   W.lastP=false;W.lastT=0;
+  W.sv=setInterval(()=>{if(W.ad&&W.ad.playing())try{saveProg()}catch(e){}},15000);
   W.poll=setInterval(tick,500);
   W.hb=setInterval(()=>{if(W.ad&&W.ad.playing()&&canCtl())send('st',{p:true,t:W.ad.time(),hb:1})},4000);
   try{W.ch&&W.ch.track&&W.ch.track({uid:me.id})}catch(e){}
@@ -11421,6 +11496,14 @@ boot();
 #s-profile #pScroll>*{flex:none}
 #s-profile #pScroll>.pdpane:not([hidden]){flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding-bottom:calc(env(safe-area-inset-bottom) + 120px);scrollbar-width:none}
 #s-profile #pScroll>.pdpane::-webkit-scrollbar{display:none}
+</style>
+<style id="v97">
+.cwp{position:absolute;left:0;right:0;bottom:0;height:4px;background:rgba(0,0,0,.55);z-index:2}
+.cwp i{display:block;height:100%;background:#a855f7;border-radius:0 2px 2px 0}
+.svsub{font-size:11px;opacity:.65;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#wAct button{font-size:13px!important;gap:5px!important}
+#wAFav.on{color:#c084fc!important;border-color:rgba(192,132,252,.55)!important}
+#wAFav.on svg{fill:currentColor}
 </style>
 </body>
 </html>
