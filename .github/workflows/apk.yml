@@ -284,6 +284,39 @@ jobs:
                           @JavascriptInterface public void set(final String c) { bar(c); }
                       }, "VyroBar");
                   } catch (Throwable e) { /* pas grave */ }
+                  offlineCache();
+              }
+
+              /** Hors connexion : le WebView ouvre la copie gardée de VYRO au lieu d'afficher « Pas de connexion ». */
+              private boolean online() {
+                  try {
+                      android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+                      android.net.NetworkInfo ni = cm.getActiveNetworkInfo();
+                      return ni != null && ni.isConnected();
+                  } catch (Throwable e) { return true; }
+              }
+
+              private void cacheMode(final boolean on) {
+                  runOnUiThread(new Runnable() { public void run() {
+                      try {
+                          getBridge().getWebView().getSettings().setCacheMode(on ? android.webkit.WebSettings.LOAD_DEFAULT : android.webkit.WebSettings.LOAD_CACHE_ELSE_NETWORK);
+                      } catch (Throwable e) { /* pas grave */ }
+                  } });
+              }
+
+              private void offlineCache() {
+                  try {
+                      boolean on = online();
+                      cacheMode(on);
+                      if (!on) getBridge().getWebView().loadUrl("https://abeew-ux.github.io/Vyro-/");
+                      if (Build.VERSION.SDK_INT >= 24) {
+                          android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+                          cm.registerDefaultNetworkCallback(new android.net.ConnectivityManager.NetworkCallback() {
+                              @Override public void onAvailable(android.net.Network n) { cacheMode(true); }
+                              @Override public void onLost(android.net.Network n) { cacheMode(false); }
+                          });
+                      }
+                  } catch (Throwable e) { /* pas grave */ }
               }
 
               @Override
