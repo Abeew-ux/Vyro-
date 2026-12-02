@@ -1435,7 +1435,7 @@ function applyTheme(){
   root.style.setProperty('--sheet','color-mix(in srgb,'+sk[3]+' 86%,'+sk[4]+' 14%)');
   root.style.setProperty('--nav','color-mix(in srgb,'+sk[3]+' 90%,'+sk[4]+' 10%)');
  }
- $('meta[name=theme-color]').content=on?sk[3]:(eff==='dark'?'#07030f':'#f7f7fa');
+ $('meta[name=theme-color]').content=on?sk[3]:(eff==='dark'?'#000000':'#f7f7fa');
  const st=$('#thSub');if(st)st.textContent=eff==='dark'?'Thème sombre':'Thème clair';
 }
 function applyNames(){
@@ -1987,7 +1987,7 @@ function renderChats(){
  if(nb){nb.hidden=!tot;nb.textContent=tot>99?'99+':tot}
  document.title=(tot?'('+tot+') ':'')+'VYRO — Chat • Vidéos • Communauté';
 }
-$('#chips').onclick=e=>{const b=e.target.closest('[data-f]');if(b){filter=b.dataset.f;renderChats()}};
+$('#chips').onclick=e=>{const b=e.target.closest('[data-f]');if(b){filter=b.dataset.f;(window.__rcNow||renderChats)()}};
 $('#q').oninput=e=>{q=e.target.value.trim().toLowerCase();renderChats()};
 $('#bSearch').onclick=()=>{$('.sbar').hidden=false;$('#stories').hidden=true;$('#q').focus()};
 $('#q').onblur=()=>{if(!$('#q').value){$('.sbar').hidden=true;$('#stories').hidden=false}};
@@ -2010,22 +2010,39 @@ function setStatus(){
  const e=$('#tSt');e.textContent=t;e.classList.toggle('typ',!!typing);
  $('#tCallA').hidden=$('#tCallV').hidden=cur.type==='group';
 }
+let LIM=0;const MC={};
+const mcKey=id=>(me?me.id:'')+':'+id;
+function mcSave(){
+ try{if(!cur||!cur.msgs)return;const k=mcKey(cur.id);
+  MC[k]={msgs:cur.msgs.filter(m=>!m.tmp).slice(-60),reacts:cur.reacts||{},names:{...names},peerRead};
+  const ks=Object.keys(MC);if(ks.length>14)delete MC[ks[0]];
+ }catch(e){}
+}
+function expandMsgs(){
+ if(!LIM||!cur)return;
+ const s=$('#tMsgs'),h=s.scrollHeight,t=s.scrollTop,was=stick;
+ LIM=0;renderMsgs();
+ if(!was)s.scrollTop=t+(s.scrollHeight-h);
+}
 async function openThread(id){
  cur=chats.find(c=>c.id===id);if(!cur)return;
- cur.unread=0;cur.msgs=[];cur.reacts={};cur.reply=null;names={};peerRead=0;typing=null;stick=true;
+ const mc=MC[mcKey(id)];
+ cur.unread=0;cur.msgs=mc?mc.msgs.concat(UNS.filter(m=>m.conversation_id===id)):[];cur.reacts=mc?{...mc.reacts}:{};cur.reply=null;names=mc?{...mc.names}:{};peerRead=mc?mc.peerRead:0;typing=null;stick=true;LIM=24;
  $('#stkp').classList.remove('on');$('#tMsgs').innerHTML='';
  $('#tAv').innerHTML=av(cur,44);$('#tName').textContent=cur.name;setStatus();if(typeof refreshPres==='function')refreshPres();setReply(null);
  $('#tIn').value='';syncSend();
- renderChats();push('thread');joinTyping(id);
+ push('thread');joinTyping(id);
+ if(mc)renderMsgs();
  const mp=sb.from('vyro_members').select('user_id,last_read_at,profile:vyro_profiles!vyro_members_user_id_fkey(username,display_name,avatar_url,avatar_cfg)').eq('conversation_id',id);
  let loc=[],rxs=[];
  try{[loc,rxs]=await Promise.all([LDB.all('msgs',id),LDB.all('rx',id)])}catch(e){}
  loc=loc.filter(m=>!m.ctl).sort((a,b)=>a.ts-b.ts||a.id-b.id).slice(-400);
  if(!cur||cur.id!==id)return;
  cur.msgs=loc.concat(UNS.filter(m=>m.conversation_id===id));cur.reacts={};rxs.forEach(r=>{(cur.reacts[r.message_id]=cur.reacts[r.message_id]||{})[r.user_id]=r.emoji});
- await prepBlobs(loc);
+ await prepBlobs(loc.slice(-40));
  if(!cur||cur.id!==id)return;
  renderMsgs();markRead();
+ prepBlobs(loc.slice(0,-40)).catch(()=>{}).then(()=>{if(cur&&cur.id===id)setTimeout(()=>{if(cur&&cur.id===id)expandMsgs()},150)});
  const mem=await mp;
  if(!cur||cur.id!==id)return;
  (mem.data||[]).forEach(m=>{names[m.user_id]=(m.profile&&(m.profile.display_name||m.profile.username))||'?';avs[m.user_id]=(m.profile&&m.profile.avatar_url)||null;acfg[m.user_id]=(m.profile&&m.profile.avatar_cfg)||null;
@@ -2034,6 +2051,7 @@ async function openThread(id){
  syncInbox();
 }
 function leaveThread(){
+ mcSave();
  if(tchan){try{sb.removeChannel(tchan)}catch(e){}tchan=null}
  clearTimeout(typT);typing=null;
  if(vr)stopVoice(false);
@@ -2087,7 +2105,7 @@ function visibleMsgs(){
 function renderMsgs(){
  const s=$('#tMsgs');if(!s||!cur)return;
  if(typeof renderPinBar==='function')renderPinBar();
- const arr=visibleMsgs(),keep=new Set();
+ const arr0=visibleMsgs(),arr=LIM&&arr0.length>LIM?arr0.slice(-LIM):arr0,keep=new Set();
  const bottom=stick||s.scrollHeight-s.scrollTop-s.clientHeight<140;
  const emp=s.querySelector('.empty');if(emp&&arr.length)emp.remove();
  arr.forEach((m,i)=>{
@@ -2102,7 +2120,7 @@ function renderMsgs(){
  if(bottom)s.scrollTop=s.scrollHeight;
 }
 $('#tMsgs').addEventListener('click',e=>{const b=e.target.closest('[data-retry]');if(!b)return;const id=+b.dataset.retry,m=UNS.find(x=>x.id===id);if(m){m.net=1;trySend(m)}});
-$('#tMsgs').addEventListener('scroll',()=>{const s=$('#tMsgs');stick=s.scrollHeight-s.scrollTop-s.clientHeight<80});
+$('#tMsgs').addEventListener('scroll',()=>{const s=$('#tMsgs');stick=s.scrollHeight-s.scrollTop-s.clientHeight<80;if(LIM&&s.scrollTop<500)expandMsgs()},{passive:true});
 $('#tMsgs').addEventListener('load',e=>{if(e.target.tagName==='IMG'&&stick){const s=$('#tMsgs');s.scrollTop=s.scrollHeight}},true);
 function bump(c,body,at){c.last=prev(body);c.at=at;chats.sort((a,b)=>new Date(b.at)-new Date(a.at))}
 /* ---- envoi instantané : le message s'affiche tout de suite (🕓), puis ✓ quand le serveur confirme ; sinon « Non envoyé » */
@@ -11005,7 +11023,7 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
 /* v75 : l'accueil reste sombre (comme la capture), le reste de l'appli suit le thème choisi ; bandeau de l'ami en haut de la discussion */
 (()=>{
  const root=document.documentElement;
- const homeDark=()=>curScreen==='chat'&&filter!=='group';
+ const homeDark=()=>false;   /* v101 : l'accueil suit le thème */
  function syncHT(){
   try{
    if(homeDark()){
@@ -11480,6 +11498,7 @@ html[data-forced="1"] #s-chat #chatList .chat.otk:not(.hasbn)::after{display:non
 /* v78 : plusieurs rafraîchissements de la liste en quelques instants = un seul (plus fluide) */
 (()=>{
  const _r=renderChats;let last=0,pend=0;
+ window.__rcNow=function(){last=Date.now();return _r.apply(this,arguments)};
  renderChats=function(){
   const n=Date.now();
   if(n-last>200){last=n;return _r.apply(this,arguments)}
@@ -11487,6 +11506,37 @@ html[data-forced="1"] #s-chat #chatList .chat.otk:not(.hasbn)::after{display:non
  };
 })();
 
+
+/* v100 : Chat ↔ Salons et ouverture de discussion instantanés (comme WhatsApp) */
+(()=>{
+ const NOW=window.__rcNow;let dirty=0,lastNet=0;
+ const _r=renderChats;
+ renderChats=function(){
+  if(curScreen==='thread'){dirty=1;return}   /* liste cachée derrière la discussion : on la refait au retour */
+  return _r.apply(this,arguments);
+ };
+ const _s=show;
+ show=function(n){
+  const was=curScreen,r=_s.apply(this,arguments);
+  if(was==='thread'&&n==='chat'&&dirty){dirty=0;setTimeout(()=>{try{NOW()}catch(e){}},140)}
+  return r;
+ };
+ const _t=tab;
+ tab=function(n){
+  if(me&&(n==='salons'||n==='chat')){
+   const was=curScreen,f=n==='salons'?'group':'friend';
+   stack=['chat'];
+   if(was!=='chat')show('chat');
+   if(filter!==f||!document.querySelector('#chatList .chat,#chatList .svs2')){filter=f;try{NOW()}catch(e){}}
+   const t=Date.now();
+   /* le réseau se met à jour juste après l'affichage, et pas à chaque touche */
+   if(t-lastNet>15000){lastNet=t;setTimeout(()=>{try{loadChats();loadStories();if(filter==='group')loadRooms(true)}catch(e){}},120)}
+   else if(f==='group')setTimeout(()=>{try{loadRooms(false)}catch(e){}},120);
+   return;
+  }
+  return _t.apply(this,arguments);
+ };
+})();
 
 /* v80 : mise à jour « prête » (la nouvelle version est déjà téléchargée en arrière-plan, on l'applique d'une touche) */
 (()=>{
@@ -11602,6 +11652,119 @@ boot();
 .wep.dld{position:relative}.wep.dld::after{content:"";position:absolute;top:5px;right:6px;width:7px;height:7px;border-radius:50%;background:#34d399}
 .svc,.cr{-webkit-tap-highlight-color:transparent}
 #chatScroll,#chatList,.weps,.svr{overscroll-behavior:contain}
+</style>
+<style id="v100">
+.screen{transition:opacity .12s,transform .12s,visibility .12s}
+#s-chat #chatList .chat,#s-chat .svs2{animation:none!important}
+#tMsgs{overscroll-behavior:contain}
+</style>
+<style id="v101">
+/* ===== v101 : vrai thème NOIR (sans néon ni violet) pour toute l'appli, l'accueil et la discussion ===== */
+html:root[data-theme=dark]{--hs:-55!important;--bg:#000;--card:#111113;--card2:#1b1b1e;--line:#26262a;--text:#f2f2f4;--muted:#8d8f98;--acl:#5b8cff;--nav:#0b0b0d;--sheet:#141416;--inp:#1b1b1e;--sw:rgba(255,255,255,.2);--glass:#111113;--glass2:#1b1b1e;--ink:#f2f2f4;--shadow:none;--bubble:#1b1b1e;--g1:#5b8cff;--g2:#2f6df6;color-scheme:dark}
+html:root[data-theme=dark] body,html:root[data-theme=dark] #app{background:#000!important}
+html:root[data-theme=dark] #app::before{background:none!important;animation:none!important}
+html:root[data-theme=dark] #app::after{display:none!important}
+html:root[data-theme=dark] *{text-shadow:none!important}
+html:root[data-theme=dark] #nav{background:#0b0b0d!important;border:1px solid #26262a!important;box-shadow:none!important;-webkit-backdrop-filter:none;backdrop-filter:none}
+html:root[data-theme=dark] #nav button{color:#8d8f98!important}
+html:root[data-theme=dark] #nav button.cur{color:#5b8cff!important}
+html:root[data-theme=dark] #nav button.cur::after{background:#5b8cff!important;box-shadow:none!important}
+html:root[data-theme=dark] #fab{background:#2f6df6!important;color:#fff!important;box-shadow:none!important;border:0!important}
+html:root[data-theme=dark] .hdeco .htor{display:none!important}
+html:root[data-theme=dark] .logo span{text-shadow:none!important}
+/* accueil */
+html:root[data-theme=dark] .fbar{background:#111113!important;border:1px solid #26262a!important;box-shadow:none!important}
+html:root[data-theme=dark] .fbar b{color:#f2f2f4!important}
+html:root[data-theme=dark] .fbar .fi{background:#1b2540!important;color:#5b8cff!important;box-shadow:none!important}
+html:root[data-theme=dark] .fbar em{background:#2f6df6!important;color:#fff!important;box-shadow:none!important}
+html:root[data-theme=dark] .clist .chat:not(.hasbn):not(.rmrow){background:#111113!important;border:1px solid #232327!important;box-shadow:none!important;color:#f2f2f4!important}
+html:root[data-theme=dark] .clist .chat b,html:root[data-theme=dark] .clist .chat .nm{color:#f2f2f4!important}
+html:root[data-theme=dark] .clist .chat .lm,html:root[data-theme=dark] .clist .chat .lm *,html:root[data-theme=dark] .clist .chat time,html:root[data-theme=dark] .clist .chat .tm{color:#9a9ca5!important}
+html:root[data-theme=dark] .clist .chat::after{opacity:.12;filter:grayscale(1)}
+html:root[data-theme=dark] .clist .chat .av{box-shadow:0 0 0 2px #26262a!important;border-color:#000!important}
+html:root[data-theme=dark] .clist .chat .bdg,html:root[data-theme=dark] .clist .chat .unr{background:#2f6df6!important;color:#fff!important;box-shadow:none!important}
+html:root[data-theme=dark] .pmoon{background:#111113!important;color:#9a9ca5!important;border-color:#000!important;box-shadow:0 0 0 1px #26262a!important}
+html:root[data-theme=dark] .hhero{background:#000}
+html:root[data-theme=dark] .hhero::after{display:none}
+html:root[data-theme=dark] #chatList .hasbn .cbn::after{background:linear-gradient(90deg,rgba(0,0,0,.86) 0%,rgba(0,0,0,.55) 55%,rgba(0,0,0,.12) 100%)!important}
+html:root[data-theme=dark] #chatList .chat .r1 b,html:root[data-theme=dark] #chatList .chat .lm,html:root[data-theme=dark] #chatList .chat .tm{text-shadow:0 1px 3px rgba(0,0,0,.9)!important}
+/* génériques */
+html:root[data-theme=dark] .top h1,html:root[data-theme=dark] .top .ttl{color:#f2f2f4}
+html:root[data-theme=dark] .ib.bd,html:root[data-theme=dark] .ib{background:#111113;border:1px solid #26262a;color:#f2f2f4;box-shadow:none}
+html:root[data-theme=dark] .hbtop .gb{background:rgba(0,0,0,.6)!important;color:#fff!important;border:1px solid rgba(255,255,255,.18)!important;box-shadow:none!important}
+html:root[data-theme=dark] #sh{background:#141416!important;border:1px solid #26262a!important;border-bottom:0!important;box-shadow:0 -6px 30px rgba(0,0,0,.6)!important}
+html:root[data-theme=dark] .set,html:root[data-theme=dark] .grp,html:root[data-theme=dark] .row{box-shadow:none}
+html:root[data-theme=dark] .row .ri{background:#1b1b1e!important;color:#c9cbd3!important;box-shadow:none!important}
+html:root[data-theme=dark] .seg button.cur{background:#2f6df6!important;box-shadow:none!important;color:#fff!important}
+html:root[data-theme=dark] .btn,html:root[data-theme=dark] .btn-p{box-shadow:none}
+html:root[data-theme=dark] .prem{background:#1a1608!important;border:1px solid #4d3f12!important;box-shadow:none!important;color:#f2f2f4!important}
+html:root[data-theme=dark] .prem small{color:#9a9ca5!important}
+html:root[data-theme=dark] .wchat{background:linear-gradient(120deg,#16203a,#1f3a7a)!important;box-shadow:none!important;border:0!important}
+html:root[data-theme=dark] .me{box-shadow:none!important}
+html:root[data-theme=dark] input,html:root[data-theme=dark] textarea{color:#f2f2f4}
+/* profil */
+html:root[data-theme=dark] #s-profile,html:root[data-theme=dark] #s-user{background:#000!important}
+html:root[data-theme=dark] #s-profile .pbn::after,html:root[data-theme=dark] #s-user .pbn::after{background:linear-gradient(180deg,transparent,#000)!important}
+html:root[data-theme=dark] .pdav .pav{border:3px solid #000!important;box-shadow:0 0 0 3px #26262a!important}
+html:root[data-theme=dark] .pdav.plus .pav{box-shadow:0 0 0 3px #d4a72c!important}
+html:root[data-theme=dark] .pon{border:4px solid #000!important;box-shadow:none!important}
+html:root[data-theme=dark] .pbub{background:#1b1b1e!important;color:#f2f2f4!important;box-shadow:none!important;border:1px solid #26262a!important}
+html:root[data-theme=dark] .pdname{color:#f2f2f4!important}
+html:root[data-theme=dark] .pbd{background:#1b1b1e!important}
+html:root[data-theme=dark] .pedit{background:#2f6df6!important;box-shadow:none!important;color:#fff!important}
+html:root[data-theme=dark] .pedit.alt{background:#1b1b1e!important;color:#f2f2f4!important;border:1px solid #26262a!important}
+html:root[data-theme=dark] .pdtabs{border-bottom:2px solid #26262a!important}
+html:root[data-theme=dark] .pdtabs button,html:root[data-theme=dark] .pdtabs button:not(.cur){color:#9a9ca5!important}
+html:root[data-theme=dark] .pdtabs button.cur{color:#f2f2f4!important}
+html:root[data-theme=dark] .pdtabs button.cur::after{background:#f2f2f4!important;box-shadow:none!important}
+html:root[data-theme=dark] .psec,html:root[data-theme=dark] .psv{color:#f2f2f4!important}
+html:root[data-theme=dark] .pc{background:#111113!important;border:1px solid #232327!important;color:#f2f2f4!important;box-shadow:none!important}
+html:root[data-theme=dark] .ppill{background:#1b1b1e!important;color:#f2f2f4!important}
+html:root[data-theme=dark] .pst b{color:#f2f2f4}html:root[data-theme=dark] .pst small{color:#9a9ca5!important}
+html:root[data-theme=dark] .pbc{background:#111113!important;color:#f2f2f4!important}
+html:root[data-theme=dark] .pbc.cur{border-color:#f2f2f4!important;box-shadow:none!important}
+html:root[data-theme=dark] #s-profile .pbn .pbshop{background:rgba(0,0,0,.6)!important;color:#fff!important;box-shadow:none!important}
+/* connexion */
+html:root[data-theme=dark] .alogo::before{display:none!important}
+html:root[data-theme=dark] .alogo svg{filter:none!important}
+html:root[data-theme=dark] .alogo h1{background:none!important;color:#f2f2f4!important;-webkit-text-fill-color:#f2f2f4!important;filter:none!important}
+html:root[data-theme=dark] #s-auth button{box-shadow:none!important}
+html:root[data-theme=dark] #s-auth .floaty{display:none}
+html:root[data-theme=dark] #s-auth .btn,html:root[data-theme=dark] #s-auth button.cur,html:root[data-theme=dark] #s-auth .cur{background:#2f6df6!important;color:#fff!important}
+html:root[data-theme=dark] #s-auth .btn::after,html:root[data-theme=dark] #s-auth .btn::before{display:none}
+html[data-theme=light] #s-videos .ib,html[data-theme=light] #s-videos .top .ib{background:rgba(0,0,0,.45)!important;border:0!important;color:#fff!important}
+/* discussion */
+html:root[data-theme=dark] #s-thread{background:#000!important;--tx:#f2f2f4;--mu:#9a9ca5;--ln:#26262a}
+html:root[data-theme=dark] #s-thread .tmsgs,html:root[data-theme=dark] #s-thread .tform,html:root[data-theme=dark] #s-thread .stkp,html:root[data-theme=dark] #s-thread .replybar,html:root[data-theme=dark] #s-thread .dtyp,html:root[data-theme=dark] #s-thread .pinbar,html:root[data-theme=dark] #s-thread .srchbar,html:root[data-theme=dark] #s-thread .prog{--text:#f2f2f4;--muted:#9a9ca5;--line:#26262a;--card:#1b1b1e;--card2:#26262a;--glass:#111113;--sheet:#141416;--inp:#1b1b1e;--acl:#c9cbd3;--bubble:#1b1b1e;color:#f2f2f4}
+html:root[data-theme=dark] #s-thread .tmsgs,html:root[data-theme=dark] #s-thread #tMsgs{background:#000!important}
+html:root[data-theme=dark] #s-thread .tmsgs .b{color:#f2f2f4!important}
+html:root[data-theme=dark] #s-thread .tmsgs .b a{color:#6ea0ff}
+html:root[data-theme=dark] #s-thread .dhd b{color:#f2f2f4}
+html:root[data-theme=dark] #s-thread .dhd time{color:#8d8f98}
+html:root[data-theme=dark] #s-thread .dhd .tk{color:#6c6e77}html:root[data-theme=dark] #s-thread .dhd .tk.rd{color:#5b8cff}
+html:root[data-theme=dark] #s-thread .tmsgs .b .qt{background:#16161a;border-left:3px solid #3a3c44}
+html:root[data-theme=dark] #s-thread .tmsgs .b .qt b{color:#c9cbd3}html:root[data-theme=dark] #s-thread .tmsgs .b .qt span{color:#8d8f98}
+html:root[data-theme=dark] #s-thread .tmsgs .b .rx button{background:#1b1b1e;border:1px solid #2c2c31;color:#f2f2f4}
+html:root[data-theme=dark] #s-thread .tmsgs .b .rx button.me{background:#16264a;border-color:#2f55b8}
+html:root[data-theme=dark] #s-thread .tmsgs .b.gmb{background:#1b1b1e!important;color:#f2f2f4!important}
+html:root[data-theme=dark] #s-thread .tmsgs .b.hit,html:root[data-theme=dark] #s-thread .tmsgs .b.flash{background:#2a2410!important}
+html:root[data-theme=dark] #s-thread .dsep::before,html:root[data-theme=dark] #s-thread .dsep::after{background:#26262a}
+html:root[data-theme=dark] #s-thread .dsep span{color:#9a9ca5}
+html:root[data-theme=dark] #s-thread .sysm{color:#9a9ca5}
+html:root[data-theme=dark] .dtyp{background:#000;color:#9a9ca5}html:root[data-theme=dark] .dtyp b{color:#f2f2f4}html:root[data-theme=dark] .dtyp .dd i{background:#8d8f98}
+html:root[data-theme=dark] #s-thread .tform{background:#000!important}
+html:root[data-theme=dark] #s-thread .tform::before{background:#1b1b1e;border:1px solid #2c2c31}
+html:root[data-theme=dark] #s-thread .tform input#tIn{color:#f2f2f4}
+html:root[data-theme=dark] #s-thread .tform input#tIn::placeholder{color:#8d8f98}
+html:root[data-theme=dark] #s-thread .tform .sm,html:root[data-theme=dark] #s-thread .tform #tMic{color:#c9cbd3}
+html:root[data-theme=dark] #s-thread .tform #tSend{background:#2f6df6!important;color:#fff}
+html:root[data-theme=dark] #s-thread .tform .rec{background:#1b1b1e;color:#f2f2f4}
+html:root[data-theme=dark] #s-thread .replybar{background:#0e0e10;border-top:1px solid #26262a}
+html:root[data-theme=dark] #s-thread .replybar>div{border-left-color:#5b8cff}
+html:root[data-theme=dark] #s-thread .replybar b{color:#f2f2f4}
+html:root[data-theme=dark] #s-thread .stkp{background:#0e0e10;border-top:1px solid #26262a}
+html:root[data-theme=dark] #s-thread .pinbar,html:root[data-theme=dark] #s-thread .srchbar{background:#0e0e10;border-bottom:1px solid #26262a;color:#f2f2f4}
+html:root[data-theme=dark] #s-thread .thead{background:rgba(0,0,0,.55)!important;border:1px solid rgba(255,255,255,.16)!important;box-shadow:none!important}
 </style>
 </body>
 </html>
