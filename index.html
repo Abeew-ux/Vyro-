@@ -6948,20 +6948,37 @@ try{caches.open('vyro-av').then(c=>c.keys().then(ks=>ks.forEach(rq=>c.match(rq).
   if(vis($('#stkp'))){$('#stkp').classList.remove('on');return true}
   return false;
  }
+ /* true = la page a géré le retour (fenêtre fermée, écran précédent…) */
+ function handleBack(){
+  try{
+   if(closeTop())return true;
+   const vb=$('#vBack');
+   if(curScreen==='videos'&&vb&&!vb.hidden){vb.click();return true}
+   if(stack.length>1){back();return true}
+   if(me&&curScreen!=='chat'&&curScreen!=='auth'){tab('chat');return true}
+  }catch(e){return true}
+  return false;
+ }
  function onPop(){
   armed=false;clearTimeout(armT);
-  try{
-   if(closeTop()){arm();return}
-   const vb=$('#vBack');
-   if(curScreen==='videos'&&vb&&!vb.hidden){vb.click();arm();return}
-   if(stack.length>1){back();arm();return}
-   if(me&&curScreen!=='chat'&&curScreen!=='auth'){tab('chat');arm();return}
-  }catch(e){arm();return}
+  if(handleBack()){arm();return}
   toast('Appuie encore sur retour pour quitter');
   armT=setTimeout(arm,2500);
  }
+ /* appelé directement par l'appli Android (APK) : plus aucune dépendance à l'historique du téléphone. 1 = géré, 0 = quitter */
+ let lastExit=0;
+ window.__vyroBack=function(){
+  if(handleBack())return 1;
+  const t=Date.now();
+  if(t-lastExit<2500)return 0;
+  lastExit=t;toast('Appuie encore sur retour pour quitter');return 1;
+ };
  addEventListener('popstate',onPop);
- document.addEventListener('pointerdown',()=>{if(!armed){clearTimeout(armT);arm()}},true);
+ /* à chaque geste (toucher, clavier) on vérifie que l'entrée « retour » existe vraiment dans l'historique du téléphone
+    (et pas seulement dans notre variable) : sinon un retour pouvait quitter l'appli d'un coup */
+ const onTop=()=>{try{return !!(history.state&&history.state.vyro===1)}catch(e){return armed}};
+ const ensure=()=>{if(!armed||!onTop()){clearTimeout(armT);arm()}};
+ ['pointerdown','touchstart','keydown'].forEach(ev=>document.addEventListener(ev,ensure,true));
  try{history.replaceState({vyro:0},'',location.href)}catch(e){}
  arm();
 })();
