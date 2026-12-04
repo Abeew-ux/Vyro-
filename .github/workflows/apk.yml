@@ -319,6 +319,29 @@ jobs:
                   } catch (Throwable e) { /* pas grave */ }
               }
 
+              /** Bouton retour : c'est la page VYRO qui décide (ferme la fenêtre, revient à l'écran d'avant, « appuie encore pour quitter »). */
+              @Override
+              public void onBackPressed() {
+                  try {
+                      final boolean[] done = {false};
+                      final android.os.Handler hd = new android.os.Handler(android.os.Looper.getMainLooper());
+                      final Runnable quit = new Runnable() { public void run() { if (!done[0]) { done[0] = true; moveTaskToBack(true); } } };
+                      hd.postDelayed(quit, 800);
+                      getBridge().getWebView().evaluateJavascript("(function(){try{return window.__vyroBack?window.__vyroBack():-1}catch(e){return -1}})()", new android.webkit.ValueCallback<String>() {
+                          @Override public void onReceiveValue(String v) {
+                              if (done[0]) return;
+                              done[0] = true;
+                              hd.removeCallbacks(quit);
+                              if ("1".equals(v)) return;
+                              if (v == null || "-1".equals(v) || "null".equals(v)) { MainActivity.super.onBackPressed(); return; }
+                              moveTaskToBack(true);
+                          }
+                      });
+                  } catch (Throwable e) {
+                      super.onBackPressed();
+                  }
+              }
+
               @Override
               public void onResume() {
                   super.onResume();
