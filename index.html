@@ -1182,6 +1182,39 @@ i.lk .ic{width:13px;height:13px}
 </svg>
 
 <div id="app"><div id="photoV" hidden></div>
+<script>
+/* VYRO — écran de secours (ES5, aucune syntaxe récente) : si l'appli n'a pas démarré après 9 s, on le dit et on propose de réessayer */
+(function(){
+ var errs=[];
+ window.onerror=function(m,u,l,c){errs.push(String(m)+(l?' (ligne '+l+')':''));};
+ window.addEventListener('unhandledrejection',function(e){try{errs.push('promesse: '+(e.reason&&e.reason.message||e.reason))}catch(x){}});
+ function wv(){var m=/Chrome\/(\d+)/.exec(navigator.userAgent||'');return m?parseInt(m[1],10):0}
+ function esc(t){return String(t).replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c]})}
+ function reset(full){
+  try{if(navigator.serviceWorker&&navigator.serviceWorker.getRegistrations)navigator.serviceWorker.getRegistrations().then(function(rs){for(var i=0;i<rs.length;i++)rs[i].unregister()})}catch(e){}
+  try{if(window.caches&&caches.keys)caches.keys().then(function(ks){for(var i=0;i<ks.length;i++)caches.delete(ks[i])})}catch(e){}
+  setTimeout(function(){location.reload()},700);
+ }
+ window.__vyroReset=reset;
+ setTimeout(function(){
+  if(window.__vyroUp)return;
+  var v=wv(),old=v&&v<80;
+  var d=document.createElement('div');
+  d.style.cssText='position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483000;background:#0b0618;color:#fff;font:16px/1.45 system-ui,sans-serif;padding:28px 22px;overflow:auto;text-align:center';
+  d.innerHTML='<div style="font-size:34px;font-weight:800;letter-spacing:5px;margin:30px 0 8px">VYRO</div>'+
+   '<div style="font-size:18px;font-weight:700;margin-bottom:10px">Le démarrage prend trop de temps</div>'+
+   '<div style="opacity:.8;margin-bottom:18px">'+(old?'Ton téléphone utilise un composant Android trop ancien (Chrome '+v+'). Ouvre le <b>Play Store</b>, cherche <b>« Android System WebView »</b> et appuie sur <b>Mettre à jour</b>. Fais pareil pour <b>Google Chrome</b>.':'Vérifie ta connexion internet, puis appuie sur « Réessayer ». Si ça bloque encore, utilise « Vider et réessayer ».')+'</div>'+
+   '<button id="vyRe" style="display:block;width:100%;max-width:320px;margin:10px auto;padding:14px;border:0;border-radius:14px;background:#7c3aed;color:#fff;font-size:17px;font-weight:700">Réessayer</button>'+
+   '<button id="vyCl" style="display:block;width:100%;max-width:320px;margin:10px auto;padding:14px;border:0;border-radius:14px;background:rgba(255,255,255,.12);color:#fff;font-size:16px">Vider et réessayer</button>'+
+   '<div style="margin-top:22px;font-size:12px;opacity:.5;word-break:break-word">Chrome '+(v||'?')+(errs.length?' — '+esc(errs.slice(0,2).join(' | ')):'')+'</div>';
+  document.body.appendChild(d);
+  document.getElementById('vyRe').onclick=function(){location.reload()};
+  document.getElementById('vyCl').onclick=function(){reset()};
+  /* si l'appli démarre finalement, on retire l'écran */
+  var t=setInterval(function(){if(window.__vyroUp){clearInterval(t);if(d.parentNode)d.parentNode.removeChild(d)}},500);
+ },9000);
+})();
+</script>
 <div id="splash"><div class="spl"><svg width="72" height="72" viewBox="0 0 24 24" fill="none"><path d="M6 3.5v17a1 1 0 0 0 1.5.86l14-8.5a1 1 0 0 0 0-1.72l-14-8.5A1 1 0 0 0 6 3.5Z" fill="hsl(calc(275 + var(--hs)) 85% 66%)"/></svg><b>VYRO</b><small>CHAT • VIDÉOS • COMMUNAUTÉ</small></div></div>
 
 <!-- AUTH -->
@@ -1380,6 +1413,7 @@ i.lk .ic{width:13px;height:13px}
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>if(!window.supabase){document.write('<script src="https://unpkg.com/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"><\/script>')}</script>
 <script>
 (()=>{
 /* ---------- config Supabase ---------- */
@@ -1460,7 +1494,7 @@ $$('[data-logo]').forEach(el=>el.innerHTML=logo(+el.dataset.logo));
 let stack=['auth'],curScreen='auth';
 const TABOF={plus:'profile',newc:'chat',story:'chat',cam:'chat',chat:'chat',thread:'chat',videos:'videos',search:'videos',user:'videos',profile:'profile',settings:'profile',privacy:'profile',notifs:'profile',world:'chat',wgame:'chat'};
 const NONAV=['thread','auth','cam','story','search','user','newc','settings','privacy','notifs','world','wgame'];
-function show(n){
+function show(n){window.__vyroUp=1;
  if(n!=='cam'&&camOn)stopCam();
  if(n!=='story')stopStory();
  if(n!=='thread')leaveThread();
@@ -1588,6 +1622,7 @@ const PROF_K=id=>'vyro_prof_'+id;
 const cachedProf=id=>{try{return JSON.parse(localStorage.getItem(PROF_K(id))||'null')}catch(e){return null}};
 const saveProf=p=>{try{localStorage.setItem(PROF_K(p.id),JSON.stringify(p))}catch(e){}};
 function storedSession(){try{const k=Object.keys(localStorage).find(x=>/^sb-.*-auth-token$/.test(x));if(!k)return null;const j=JSON.parse(localStorage.getItem(k));return j&&j.user?j:null}catch(e){return null}}
+const TO=(p,ms)=>Promise.race([p,new Promise(r=>setTimeout(()=>r(undefined),ms))]);
 async function boot(){
  applyTheme();
  if(!sb){show('auth');$('#aErr').textContent='Impossible de charger Supabase. Ouvre VYRO une fois avec internet.';return}
@@ -1596,7 +1631,7 @@ async function boot(){
  const ss0=storedSession();
  if(ss0&&cachedProf(ss0.user.id)){await enter(ss0,true);return}
  let sess=null;
- try{const {data}=await sb.auth.getSession();sess=data&&data.session}catch(e){}
+ try{const r0=await TO(sb.auth.getSession(),7000);sess=r0&&r0.data&&r0.data.session}catch(e){}
  if(sess){await enter();return}
  /* session illisible (souvent : pas d'internet pour la rafraîchir) : on ouvre quand même avec le profil gardé sur le téléphone */
  const ss=storedSession();
@@ -1612,20 +1647,20 @@ async function enter(fs,fast){
   if(st0.notif)Object.assign(S.notif,st0.notif);
   S.priv.private=!!me.is_private;
   applyNames();renderPrivacy();renderNotifs();
-  await localInit();unsLoad();
-  let cc=null;try{cc=await LDB.get('meta','chats')}catch(e){}
+  try{await TO(localInit(),5000)}catch(e){}unsLoad();
+  let cc=null;try{cc=await TO(LDB.get('meta','chats'),4000)}catch(e){}
   if(cc&&cc.length){STALE=true;chats=cc.map(c=>({...c,msgs:[],reacts:{},reply:null,unread:0}));try{await refreshMeta()}catch(e){}}
   stack=['chat'];show('chat');renderChats();
   fastNet();
   return;
  }
  let session=null;
- if(!fs){try{const r=await sb.auth.getSession();session=r.data&&r.data.session}catch(e){}}
+ if(!fs){try{const r=await TO(sb.auth.getSession(),7000);session=r&&r.data&&r.data.session}catch(e){}}
  const user=session?session.user:(fs&&fs.user);
  if(!user){show('auth');return}
  tok=session?session.access_token:((fs&&fs.access_token)||'');
  let p=null,perr=null;
- if(session){try{const r=await sb.from('vyro_profiles').select('*').eq('id',user.id).maybeSingle();p=r.data;perr=r.error}catch(e){perr=e||{message:'net'}}}
+ if(session){try{const r=await TO(sb.from('vyro_profiles').select('*').eq('id',user.id).maybeSingle(),9000);p=r.data;perr=r.error}catch(e){perr=e||{message:'net'}}}
  else perr={message:'offline'};
  if(perr){
   p=cachedProf(user.id);
@@ -5426,7 +5461,7 @@ document.addEventListener('loadedmetadata',e=>{
 let pubTags=null;
 function pubClose(){const el=$('#pubP');if(!el)return;if(el._u)try{URL.revokeObjectURL(el._u)}catch(e){}el.classList.remove('on');setTimeout(()=>el.remove(),200)}
 function pubParse(txt){
- const re=/#[\p{L}\p{N}_]+/gu,seen=new Set(),tags=[];
+ const re=(()=>{try{return new RegExp('#[\\p{L}\\p{N}_]+','gu')}catch(e){return /#[A-Za-z0-9_\u00C0-\u024F]+/g}})(),seen=new Set(),tags=[];
  (txt.match(re)||[]).forEach(t=>{const k=t.toLowerCase();if(!seen.has(k)){seen.add(k);tags.push(t)}});
  let out='';for(const t of tags){if((out+(out?' ':'')+t).length>100)break;out+=(out?' ':'')+t}
  return {caption:txt.replace(re,'').replace(/\s+/g,' ').trim().slice(0,300),tags:out};
@@ -5671,7 +5706,7 @@ function muPanel(box,S,getSec,onChange){
  <div class="mut"><button type="button" data-tb="trend" class="on">🔥 Tendance</button><button type="button" data-tb="vyro">🎹 Sons VYRO</button><button type="button" data-tb="file">📁 Mon fichier</button></div>
  <div class="mucur" id="muCur" hidden></div>
  <div class="mul" id="muL"></div>
- <div class="edrow"><span class="edlab">Volume musique</span><input type="range" id="muVol" min="0" max="100" value="${Math.round((S.mvol??.7)*100)}"><b id="muVn">${Math.round((S.mvol??.7)*100)}%</b></div>
+ <div class="edrow"><span class="edlab">Volume musique</span><input type="range" id="muVol" min="0" max="100" value="${Math.round(((S.mvol==null?.7:S.mvol))*100)}"><b id="muVn">${Math.round(((S.mvol==null?.7:S.mvol))*100)}%</b></div>
  <input type="file" id="muFile" accept="audio/*" hidden>`;
  const L=box.querySelector('#muL'),Q=box.querySelector('#muQ'),QX=box.querySelector('#muQx'),CUR=box.querySelector('#muCur');
  const mark=()=>{
@@ -5716,13 +5751,13 @@ function muPanel(box,S,getSec,onChange){
   try{
    if(b.dataset.m)S.music=await muRender(k,getSec());
    else{const t=cur.find(x=>x.id===k);if(!t)throw new Error('x');S.music=await jmLoad(t)}
-   S.mstart=0;muPlay(S.music,S.mvol??.7,0);
+   S.mstart=0;muPlay(S.music,(S.mvol==null?.7:S.mvol),0);
   }catch(x){toast(b.dataset.m?'Musique indisponible':'Titre indisponible, essaie-en un autre')}
   b.classList.remove('ld');mark();onChange();
  };
  box.querySelector('#muFile').onchange=async e=>{
   const f=e.target.files[0];e.target.value='';if(!f)return;
-  try{S.music=await muImport(f);S.mstart=0;muPlay(S.music,S.mvol??.7,0)}catch(x){toast('Fichier audio illisible');return}
+  try{S.music=await muImport(f);S.mstart=0;muPlay(S.music,(S.mvol==null?.7:S.mvol),0)}catch(x){toast('Fichier audio illisible');return}
   mark();onChange();
  };
  box.querySelector('#muVol').oninput=e=>{S.mvol=e.target.value/100;box.querySelector('#muVn').textContent=e.target.value+'%';if(_muSrc&&S.music)muPlay(S.music,S.mvol,S.mstart||0)};
@@ -5781,7 +5816,7 @@ function edOpen(pre){
   if(canFx)setTimeout(thumbs,400);
  };
  V.ontimeupdate=()=>{
-  if(V.currentTime>=S.end-.05||V.currentTime<S.start-.3){V.currentTime=S.start;if(S.music&&!V.paused)muPlay(S.music,S.mvol??.7,S.mstart||0)}
+  if(V.currentTime>=S.end-.05||V.currentTime<S.start-.3){V.currentTime=S.start;if(S.music&&!V.paused)muPlay(S.music,(S.mvol==null?.7:S.mvol),S.mstart||0)}
   const ph=$('#edPh');if(ph&&S.dur)ph.style.left=(V.currentTime/S.dur*100)+'%';
  };
  window.addEventListener('resize',fit);
@@ -5876,7 +5911,7 @@ async function edExport(file,S,canFx,onP,isCancel,onStart){
   const cs=c.captureStream(30);
   ac=new (window.AudioContext||window.webkitAudioContext)();await ac.resume();
   try{const src=ac.createMediaElementSource(v),g=ac.createGain(),dst=ac.createMediaStreamDestination();g.gain.value=S.vol;src.connect(g);g.connect(dst);
-   if(S.music){mbs=ac.createBufferSource();mbs.buffer=S.music.buf;mbs.loop=true;if(S.music.loop)mbs.loopEnd=Math.min(S.music.loop,S.music.buf.duration);const mg=ac.createGain();mg.gain.value=S.mvol??.7;mbs.connect(mg);mg.connect(dst)}
+   if(S.music){mbs=ac.createBufferSource();mbs.buffer=S.music.buf;mbs.loop=true;if(S.music.loop)mbs.loopEnd=Math.min(S.music.loop,S.music.buf.duration);const mg=ac.createGain();mg.gain.value=(S.mvol==null?.7:S.mvol);mbs.connect(mg);mg.connect(dst)}
    const at=dst.stream.getAudioTracks()[0];if(at&&(S.vol>0||S.music))cs.addTrack(at)}catch(e){}
   const types=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
   const mt=types.find(t=>{try{return MediaRecorder.isTypeSupported(t)}catch(e){return false}})||'';
@@ -6127,7 +6162,7 @@ function delAccount(){
 }
 
 /* ---------- glisser sur un contact : épingler / supprimer ---------- */
-const LSJ=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
+const LSJ=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v==null?d:v}catch(e){return d}};
 const LSS=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 const pinKey=()=>'vyro_cpin_'+(me&&me.id),hidKey=()=>'vyro_chid_'+(me&&me.id);
 const cPins=()=>LSJ(pinKey(),[]);
@@ -6471,7 +6506,7 @@ function emoClick(e,gEl){
  return false;
 }
 /* message composé seulement de 1 à 3 émojis : affiché en grand, comme WhatsApp */
-const BIG_EMO=/^(?:\p{Extended_Pictographic}(?:️|‍\p{Extended_Pictographic}|[\u{1F3FB}-\u{1F3FF}])*\s*){1,3}$/u;
+const BIG_EMO=(()=>{try{return new RegExp('^(?:\\p{Extended_Pictographic}(?:\uFE0F|\u200D\\p{Extended_Pictographic}|[\\u{1F3FB}-\\u{1F3FF}])*\\s*){1,3}$','u')}catch(e){return /^(?:[\u2190-\u27BF\uD83C-\uD83E][\uDC00-\uDFFF\uFE0F\u200D]*\s*){1,3}$/}})();
 const bigEmo=b=>typeof b==='string'&&b.length<=24&&BIG_EMO.test(b);
 
 /* ---------- sons réutilisables : toucher « ♫ nom du son » ouvre les vidéos qui utilisent ce son ---------- */
@@ -9526,7 +9561,7 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
   x:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>'
  };
  const CATS=[['all','Tous','🎌'],['general','Général','💬'],['anime','Animes','🎬']];
- const CN=Object.fromEntries(CATS.map(c=>[c[0],c]));
+ const CN={};CATS.forEach(c=>{CN[c[0]]=c});
  const EMO=['🎬','🏴‍☠️','🦊','🐉','🧱','🗡️','🔮','🦸','⚔️','🌀','🌸','👹','🎮','🔥','⭐','🌙'];
  const RM={list:[],by:{},ts:0,cat:'all',busy:false,can:false,canTs:0,aj:{}};
  const ST=(typeof sb!=='undefined')?sb:null;
@@ -10042,6 +10077,24 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
  const tw=document.createElement('button');tw.type='button';tw.className='ib';tw.id='tWatch';tw.hidden=true;tw.setAttribute('aria-label','Regarder ensemble');tw.textContent='🎬';
  $('#tMenu').before(tw);
 
+ /* --- clavier ouvert pendant la séance : la vidéo reste visible, le reste se range --- */
+ {const th=$('#s-thread'),wci=$('#wci'),wcb=$('#wcb'),appEl=document.getElementById('app');
+  const editing=()=>{const a=document.activeElement;return !!(a&&/^(INPUT|TEXTAREA)$/.test(a.tagName||'')||a&&a.isContentEditable)};
+  /* l'appli ne doit jamais défiler : Android la décale quand le clavier s'ouvre et elle reste décalée (vide en bas) */
+  const fixScroll=()=>{try{
+   if(appEl&&(appEl.scrollTop||appEl.scrollLeft)&&(!editing()||document.activeElement===wci)){appEl.scrollTop=0;appEl.scrollLeft=0}
+   const d=document.scrollingElement;if(d&&d.scrollTop&&(!editing()||document.activeElement===wci))d.scrollTop=0;
+  }catch(e){}};
+  if(appEl)appEl.addEventListener('scroll',fixScroll,{passive:true});
+  window.addEventListener('resize',()=>{fixScroll();setTimeout(fixScroll,150);setTimeout(fixScroll,450)});
+  document.addEventListener('focusout',()=>setTimeout(fixScroll,80),true);
+  if(wci){
+   wci.addEventListener('focus',()=>{th.classList.add('wkb');fixScroll();setTimeout(()=>{fixScroll();const l=$('#wcl');if(l)l.scrollTop=l.scrollHeight},250)});
+   wci.addEventListener('blur',()=>{th.classList.remove('wkb');setTimeout(fixScroll,80)});
+  }
+  /* appuyer sur ➤ ne ferme plus le clavier */
+  if(wcb){const keep=e=>{if(document.activeElement===wci)e.preventDefault()};wcb.addEventListener('pointerdown',keep);wcb.addEventListener('mousedown',keep);wcb.addEventListener('touchstart',keep,{passive:false})}
+ }
  const canCtl=()=>!!(W.room&&(!W.room.is_public||W.room.is_admin||W.host===me.id));
  const ytId=u=>{const m=/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:[^#]*&)?v=|embed\/|shorts\/|live\/))([\w-]{11})/.exec(u||'');return m?m[1]:null};
  const send=(ev,p)=>{if(W.ch)try{W.ch.send({type:'broadcast',event:ev,payload:Object.assign({uid:me.id},p||{})})}catch(e){}};
@@ -12061,6 +12114,14 @@ html:root[data-theme=dark] #s-thread .thead{background:rgba(0,0,0,.55)!important
 .svfs{flex:none;width:1px;height:20px;background:var(--line,rgba(255,255,255,.18));margin:0 2px}
 .svlg{position:absolute;right:6px;bottom:6px;z-index:2;background:rgba(0,0,0,.62);color:#fff;font-weight:800;font-size:9.5px;letter-spacing:.3px;padding:2px 6px;border-radius:6px}
 .svct{font-weight:600;opacity:.6;font-size:.85em;margin-left:4px}
+
+/* ===== séance + clavier : vidéo visible, épisodes/boutons masqués le temps d'écrire ===== */
+#s-thread.wlc.wkb .tban,#s-thread.wlc.wkb .thead{display:none!important}
+#s-thread.wlc.wkb #wEps,#s-thread.wlc.wkb #wSeas,#s-thread.wlc.wkb #wRate,#s-thread.wlc.wkb #wAct,#s-thread.wlc.wkb #wPass,#s-thread.wlc.wkb #wLock,#s-thread.wlc.wkb #wLive,#s-thread.wlc.wkb #wEvs,#s-thread.wlc.wkb #wPoll{display:none!important}
+#s-thread.wlc.wkb .wscr{aspect-ratio:auto!important;height:min(34vh,210px)!important}
+#s-thread.wlc.wkb #wcl{min-height:90px}
+#s-thread.wlc #wChat{min-height:0}
+#s-thread.wlc #wcf{flex:none}
 </style>
 </body>
 </html>
