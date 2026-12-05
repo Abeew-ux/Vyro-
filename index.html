@@ -430,6 +430,7 @@ h1,.logo span,.pname,.me .nm,.sec,#sh h3,.stats b,.cname,.vtab,.chat .r1 b{font-
 .cimg{display:block;max-width:100%;width:240px;max-height:320px;object-fit:cover;border-radius:16px;cursor:zoom-in}
 .cvid{display:block;width:240px;max-width:100%;max-height:340px;border-radius:16px;background:#000}
 .vl{color:hsl(calc(300 + var(--hs)) 100% 88%);font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.vls{display:inline-block;margin-top:6px;padding:8px 14px;border-radius:12px;background:rgba(127,90,255,.22);text-decoration:none}
 .shl{max-height:44vh;overflow:auto}
 .pinbar{display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--glass);border-bottom:1px solid var(--line);font-size:14px;cursor:pointer}
 .pinbar[hidden],.srchbar[hidden]{display:none}
@@ -2289,7 +2290,7 @@ function openMsgMenu(id){
   if(rx){const b=rx.closest('.b'),m=cur.msgs.find(x=>String(x.id)===b.dataset.id);if(m)react(m,rx.dataset.rx);return}
   const q=e.target.closest('[data-q]');
   if(q){const t=tm.querySelector(`.b[data-id="${q.dataset.q}"]`);if(t){t.scrollIntoView({block:'center',behavior:'smooth'});t.classList.add('flash');setTimeout(()=>t.classList.remove('flash'),1200)}return}
-  const vl=e.target.closest('.vl');if(vl){openSharedVideo(vl.dataset.v);return}
+  const vl=e.target.closest('.vl');if(vl){e.preventDefault();if(vl.dataset.s){if(typeof window.__joinByLink==='function')window.__joinByLink(vl.dataset.s,vl.dataset.c||'');return}openSharedVideo(vl.dataset.v);return}
   const im=e.target.closest('.cimg');if(im){openMedia(im.dataset.full);return}
   const b=e.target.closest('.b[data-id]');if(!b||e.target.closest('video,audio,.spd'))return;
   const now=Date.now();
@@ -4238,9 +4239,14 @@ $('#rowBackup').onclick=()=>{
 
 /* ---------- partage d'une vidéo (lien + envoi dans un chat) ---------- */
 const VLINK=/https?:\/\/[^\s]+?\?v=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/gi;
+const SLINK=/https?:\/\/[^\s]+?\?salle=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})&c=([0-9a-zA-Z]{6,40})/gi;
 function lkBody(b){
- const s=String(b||'');let out='',i=0,m;VLINK.lastIndex=0;
- while((m=VLINK.exec(s))){out+=esc(s.slice(i,m.index))+`<a class="vl" data-v="${m[1]}" href="#">▶ Voir la vidéo</a>`;i=m.index+m[0].length}
+ const s=String(b||''),all=[];let m;
+ VLINK.lastIndex=0;while((m=VLINK.exec(s)))all.push({i:m.index,l:m[0].length,h:`<a class="vl" data-v="${m[1]}" href="#">▶ Voir la vidéo</a>`});
+ SLINK.lastIndex=0;while((m=SLINK.exec(s)))all.push({i:m.index,l:m[0].length,h:`<a class="vl vls" data-s="${m[1]}" data-c="${m[2]}" href="#">🎬 Rejoindre la salle</a>`});
+ all.sort((a,b)=>a.i-b.i);
+ let out='',i=0;
+ for(const x of all){if(x.i<i)continue;out+=esc(s.slice(i,x.i))+x.h;i=x.i+x.l}
  return out+esc(s.slice(i));
 }
 async function openSharedVideo(id){
@@ -10120,7 +10126,7 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
    wci.addEventListener('blur',()=>{th.classList.remove('wkb');setTimeout(fixScroll,80)});
   }
   /* appuyer sur ➤ ne ferme plus le clavier */
-  if(wcb){const keep=e=>{if(document.activeElement===wci)e.preventDefault()};wcb.addEventListener('pointerdown',keep);wcb.addEventListener('mousedown',keep);wcb.addEventListener('touchstart',keep,{passive:false})}
+  if(wcb){const keep=e=>{if(document.activeElement===wci)e.preventDefault()};wcb.addEventListener('mousedown',keep)}
  }
  const canCtl=()=>!!(W.room&&(!W.room.is_public||W.room.is_admin||W.host===me.id));
  const ytId=u=>{const m=/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:[^#]*&)?v=|embed\/|shorts\/|live\/))([\w-]{11})/.exec(u||'');return m?m[1]:null};
@@ -10129,6 +10135,7 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
  function ui(){
   const has=!!(W.room&&W.room.category==='anime'),ok=accOk(),lk=has&&!ok,on=!!W.url&&ok;
   wp.hidden=!has;tw.hidden=!has;
+  try{gqUi()}catch(e){}
   try{$('#s-thread').classList.toggle('wonly',has)}catch(e){}
   if(lk&&W.joined){stopPlayer();W.joined=false}
   const hm=!!(W.media&&W.media.length);
@@ -10300,6 +10307,127 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
   if(error){toast('Suppression impossible');return}
   if(row)row.remove();
  };
+
+ /* --- quiz de groupe (salon Otaku Niger) --- */
+ var GQ={sid:null,st:null,at:0,key:'',busy:0,pick:null,timer:null,tick:null,act:null,lastPoll:0};
+ const QLV=[['facile','🟢','Facile','20 s par question · 100 pts'],['normal','🟡','Normal','15 s par question · 150 pts'],['difficile','🟠','Difficile','15 s par question · 200 pts'],['pro','🔴','Pro','10 s par question · 300 pts']];
+ const gqName=l=>(QLV.find(x=>x[0]===l)||[0,'',l])[2];
+ const tq=document.createElement('button');tq.type='button';tq.className='ib';tq.id='tQuiz';tq.hidden=true;tq.setAttribute('aria-label','Quiz');tq.textContent='🧠';
+ $('#tMenu').before(tq);
+ const gqBan=document.createElement('button');gqBan.type='button';gqBan.id='gqBan';gqBan.hidden=true;
+ $('#tMsgs').before(gqBan);
+ function gqGen(){return !!(W.room&&(W.room.category==='general'||W.room.category==='anime'))}
+ function gqUi(){tq.hidden=!gqGen();if(!gqGen()){gqBan.hidden=true;gqStopWatch();return}gqWatch()}
+ function gqStopWatch(){if(GQ.act){clearInterval(GQ.act);GQ.act=null}}
+ function gqWatch(){
+  if(GQ.act)return;
+  const chk=async()=>{
+   if(!gqGen()||curScreen!=='thread'||document.hidden){if(!gqGen())gqStopWatch();return}
+   try{
+    const r=await TO(sb.rpc('vyro_quiz_active',{p_cid:W.room.id}),6000);
+    const a=r&&r.data;
+    if(a&&a.ends_in>-60&&!(GQ.sid===a.id&&$('#sh').classList.contains('on'))){
+     gqBan.hidden=false;
+     gqBan.textContent=a.start_in>0?'🧠 Quiz '+gqName(a.level)+' · début dans '+Math.ceil(a.start_in)+' s — Rejoindre':a.ends_in>0?'🧠 Quiz '+gqName(a.level)+' en cours — Rejoindre':'🧠 Quiz terminé — voir le classement';
+     gqBan.dataset.sid=a.id;
+    }else gqBan.hidden=true;
+   }catch(e){}
+  };
+  GQ.act=setInterval(chk,6000);chk();
+ }
+ gqBan.onclick=()=>{if(gqBan.dataset.sid)gqPlay(gqBan.dataset.sid)};
+ tq.onclick=()=>gqOpen();
+ const gqStop=()=>{GQ.sid=null;if(GQ.timer){clearTimeout(GQ.timer);GQ.timer=null}if(GQ.tick){clearInterval(GQ.tick);GQ.tick=null}};
+ function gqPicker(msg){
+  gqStop();
+  const s=openSheet('🧠 Quiz · '+esc(W.room?W.room.name:'Groupe'),`<p class="gqm">${msg||'10 questions sur les animes, pour tout le groupe. Plus tu réponds vite, plus tu gagnes de points !'}</p>
+   <div class="gqlv">${QLV.map(l=>`<button type="button" data-l="${l[0]}"><span>${l[1]}</span><b>${l[2]}</b><small>${l[3]}</small></button>`).join('')}</div>`);
+  s.querySelectorAll('[data-l]').forEach(b=>b.onclick=async()=>{
+   if(GQ.busy)return;GQ.busy=1;s.querySelectorAll('button').forEach(x=>x.disabled=true);
+   try{
+    const {data,error}=await TO(sb.rpc('vyro_quiz_start',{p_cid:W.room.id,p_level:b.dataset.l}),10000);
+    if(error){
+     const m=String(error.message||'');
+     if(/quiz_en_cours/.test(m)){const r=await sb.rpc('vyro_quiz_active',{p_cid:W.room.id});if(r.data&&r.data.id){GQ.busy=0;gqPlay(r.data.id);return}toast('Un quiz vient de se terminer · réessaie dans un instant')}
+     else toast(/non_membre/.test(m)?'Rejoins d’abord le groupe':'Impossible de lancer le quiz');
+     s.querySelectorAll('button').forEach(x=>x.disabled=false);
+    }else{GQ.busy=0;gqPlay(data);return}
+   }catch(e){toast('Connexion trop lente · réessaie');s.querySelectorAll('button').forEach(x=>x.disabled=false)}
+   GQ.busy=0;
+  });
+ }
+ async function gqOpen(){
+  if(!gqGen())return;
+  try{const r=await TO(sb.rpc('vyro_quiz_active',{p_cid:W.room.id}),6000);if(r&&r.data&&r.data.id&&r.data.ends_in>0){gqPlay(r.data.id);return}}catch(e){}
+  gqPicker();
+ }
+ function gqPlay(sid){
+  gqStop();GQ.sid=sid;GQ.key='';GQ.st=null;GQ.pick=null;
+  const s=openSheet('🧠 Quiz · '+esc(W.room?W.room.name:'Groupe'),'<div id="gqB"><p class="gqm">Connexion au quiz…</p></div>');
+  s.classList.add('gqs');
+  sheetHook=()=>{gqStop();s.classList.remove('gqs')};
+  gqPoll();
+  GQ.tick=setInterval(gqRender,250);
+ }
+ async function gqPoll(){
+  const sid=GQ.sid;if(!sid)return;
+  if(GQ.timer){clearTimeout(GQ.timer);GQ.timer=null}
+  let st=null;
+  try{const r=await TO(sb.rpc('vyro_quiz_state',{p_sid:sid}),6000);if(r&&r.data)st=r.data}catch(e){}
+  if(GQ.sid!==sid)return;
+  if(st&&st.phase==='none'){gqPicker('Ce quiz n’existe plus.');return}
+  if(st){GQ.st=st;GQ.at=performance.now()}
+  gqRender();
+  const ph=GQ.st&&GQ.st.phase;
+  GQ.timer=setTimeout(gqPoll,ph==='done'?5000:1000);
+ }
+ const gqRem=()=>{const st=GQ.st;return st?Math.max(0,(+st.left||0)-(performance.now()-GQ.at)/1000):0};
+ const gqAv=(u,sz)=>{const n=(u.name||'?')[0].toUpperCase();return `<i class="gqa" style="width:${sz}px;height:${sz}px"><span>${esc(n)}</span>${(u.av&&typeof MEDIA_URL!=='undefined'&&MEDIA_URL)?`<img src="${aurl(u.uid,u.av)}" alt="" loading="lazy" onerror="this.remove()">`:''}</i>`};
+ const gqBoard=(b,n)=>(b||[]).slice(0,n).map((u,i)=>`<li class="${u.uid===me.id?'me':''}"><em>${['🥇','🥈','🥉'][i]||(i+1)}</em>${gqAv(u,26)}<span>${esc(u.name)}</span><b>${u.score}</b></li>`).join('');
+ function gqRender(){
+  const B=document.getElementById('gqB');if(!B||!GQ.sid||!GQ.st)return;
+  const st=GQ.st,key=st.phase+':'+st.idx;
+  const rem=gqRem();
+  if(rem<=0&&st.phase!=='done'&&performance.now()-GQ.lastPoll>700){GQ.lastPoll=performance.now();gqPoll()}
+  if(key!==GQ.key){
+   GQ.key=key;GQ.pick=(st.mine&&st.mine.choice!=null)?st.mine.choice:null;
+   const top=`<div class="gqt"><span>${QLV.find(x=>x[0]===st.level)?QLV.find(x=>x[0]===st.level)[1]:''} ${esc(gqName(st.level))}</span><span id="gqP">${st.players||0} joueur${st.players>1?'s':''}</span></div>`;
+   if(st.phase==='lobby'){
+    B.innerHTML=top+`<div class="gqc"><p class="gqbig">Début dans <b id="gqT">${Math.ceil(rem)}</b> s</p><p class="gqm">${st.n} questions · prépare-toi !<br>Les autres membres du groupe peuvent rejoindre avec le bouton 🧠.</p></div>`;
+   }else if(st.phase==='q'||st.phase==='reveal'){
+    const rv=st.phase==='reveal';
+    B.innerHTML=top+`<div class="gqprog">Question ${st.idx+1} / ${st.n}</div><div class="gqbar"><i id="gqI"></i></div><h4 class="gqq">${esc(st.q.t)}</h4><div class="gqo">${st.q.o.map((o,i)=>`<button type="button" data-c="${i}">${esc(o)}</button>`).join('')}</div><p class="gqr" id="gqR"></p>${rv?`<ol class="gqb">${gqBoard(st.board,3)}</ol>`:''}`;
+    B.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>gqAns(+b.dataset.c));
+   }else if(st.phase==='done'){
+    const m=st.me||{};
+    B.innerHTML=top+`<div class="gqc"><p class="gqbig">🏁 Quiz terminé</p><p class="gqm">Ton score : <b>${m.score||0} pts</b> · ${m.ok||0} / ${st.n} bonnes réponses</p></div><ol class="gqb">${gqBoard(st.board,10)||'<li><span>Personne n’a répondu</span></li>'}</ol><button type="button" class="cta" id="gqAgain">Rejouer</button>`;
+    const ag=document.getElementById('gqAgain');if(ag)ag.onclick=()=>gqPicker();
+   }
+  }
+  /* éléments vivants */
+  if(st.phase==='lobby'){const t=document.getElementById('gqT');if(t)t.textContent=Math.ceil(rem)}
+  const pl=document.getElementById('gqP');if(pl)pl.textContent=(st.players||0)+' joueur'+(st.players>1?'s':'');
+  if(st.phase==='q'){
+   const I=document.getElementById('gqI');if(I)I.style.width=Math.max(0,Math.min(100,rem/st.tsec*100))+'%';
+   const R=document.getElementById('gqR');if(R&&GQ.pick==null)R.textContent=Math.ceil(rem)+' s';
+   document.querySelectorAll('.gqo [data-c]').forEach(b=>{b.classList.toggle('sel',GQ.pick===+b.dataset.c);b.disabled=GQ.pick!=null});
+  }
+  if(st.phase==='reveal'){
+   const I=document.getElementById('gqI');if(I)I.style.width='0%';
+   document.querySelectorAll('.gqo [data-c]').forEach(b=>{const i=+b.dataset.c;b.disabled=true;b.classList.toggle('ok',i===st.cor);b.classList.toggle('ko',GQ.pick===i&&i!==st.cor)});
+   const R=document.getElementById('gqR');
+   if(R){const mine=st.mine;R.className='gqr '+(mine&&mine.choice===st.cor?'good':'bad');R.textContent=!mine?'⏱ Pas de réponse':mine.choice===st.cor?'✅ Bravo ! +'+(mine.pts||0)+' pts':'❌ Raté'}
+  }
+ }
+ async function gqAns(c){
+  const st=GQ.st;if(!st||st.phase!=='q'||GQ.pick!=null)return;
+  GQ.pick=c;gqRender();
+  const sid=GQ.sid,qi=st.idx;
+  try{
+   const {error}=await TO(sb.rpc('vyro_quiz_answer',{p_sid:sid,p_qi:qi,p_choice:c}),8000);
+   if(error){GQ.pick=null;toast(/trop_tard/.test(error.message||'')?'Trop tard !':'Réponse non envoyée · réessaie');gqRender()}
+  }catch(e){GQ.pick=null;toast('Connexion trop lente · réessaie');gqRender()}
+ }
 
  /* --- téléchargements (VYRO Plus 1 mois) : fichiers gardés dans l'appli --- */
  const DL={q:[],cur:null,ab:null,prog:{},spd:{},run:false,err:{}};
@@ -10590,7 +10718,8 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
    g.disabled=true;
    const {error}=await sb.rpc('vyro_room_invite',{p_id:r.id,p_users:[...pick]});
    if(error){g.disabled=false;toast('Invitation impossible');return}
-   const t=(priv?'🔒 ':'🎬 ')+(me.display_name||me.username||'Un ami')+' t’invite à regarder « '+r.name+' »'+(W.title?' · '+W.title:'')+'. Ouvre l’onglet Salons pour nous rejoindre !';
+   let lk='';try{lk=await inviteUrl(r)}catch(e){}
+   const t=(priv?'🔒 ':'🎬 ')+(me.display_name||me.username||'Un ami')+' t’invite à regarder « '+r.name+' »'+(W.title?' · '+W.title:'')+'.'+(lk?'\n'+lk:' Ouvre l’onglet Salons pour nous rejoindre !');
    for(const u of pick){const c=chats.find(x=>x.type!=='group'&&x.uid===u);if(c)try{await postMsg(c.id,t)}catch(e){}}
    closeSheet();toast(pick.size+' invitation'+(pick.size>1?'s':'')+' envoyée'+(pick.size>1?'s':'')+' ✅');loadRooms(true);
   };
@@ -10615,7 +10744,8 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
    }
    const id=res.data;
    try{await loadChats()}catch(e){}
-   const t='🔒 '+(me.display_name||me.username||'Un ami')+' t’invite dans sa salle privée « '+r.name+' ». Ouvre l’onglet Salons → Mes salles privées pour nous rejoindre !';
+   let lk2='';try{lk2=await inviteUrl({id})}catch(e){}
+   const t='🔒 '+(me.display_name||me.username||'Un ami')+' t’invite dans sa salle privée « '+r.name+' ».'+(lk2?'\n'+lk2:' Ouvre l’onglet Salons → Mes salles privées pour nous rejoindre !');
    for(const u of pick){const c=chats.find(x=>x.type!=='group'&&x.uid===u);if(c)try{await postMsg(c.id,t)}catch(e){}}
    closeSheet();loadRooms(true);
    if(chats.some(c=>c.id===id)){toast('Salle privée créée');openThread(id)}else toast('Salle privée créée : ouvre-la depuis Salons');
@@ -11164,6 +11294,33 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
  .rmnote{font-size:12px;color:var(--muted);margin:6px 0 0}
  .rmquit{display:block;width:100%;margin-top:14px;border:0;background:rgba(239,68,68,.1);color:#e23b3b;font-weight:700;border-radius:12px;padding:12px;font-size:15px}
  #tWatch{font-size:21px;line-height:1}
+ #tQuiz{font-size:21px;line-height:1}
+ #gqBan{display:block;width:calc(100% - 20px);margin:6px 10px 0;border:0;border-radius:12px;padding:10px 12px;font-weight:700;font-size:14px;color:#fff;background:linear-gradient(135deg,#7c3aed,#d946ef);text-align:center;flex:none}
+ #gqBan[hidden]{display:none}
+ .gqm{font-size:14px;color:var(--muted);margin:4px 0 12px;line-height:1.45}
+ .gqlv{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+ .gqlv button{border:1px solid var(--line);background:rgba(127,127,127,.08);color:var(--text);border-radius:14px;padding:14px 8px;display:flex;flex-direction:column;align-items:center;gap:3px}
+ .gqlv button span{font-size:26px}.gqlv button b{font-size:16px}.gqlv button small{font-size:11px;color:var(--muted);text-align:center}
+ .gqlv button:disabled{opacity:.5}
+ .gqt{display:flex;justify-content:space-between;font-size:13px;font-weight:700;color:var(--muted);margin-bottom:8px}
+ .gqc{text-align:center;padding:14px 0}.gqbig{font-size:22px;margin:6px 0}
+ .gqprog{font-size:12px;color:var(--muted);margin-bottom:6px}
+ .gqbar{height:6px;border-radius:4px;background:rgba(127,127,127,.2);overflow:hidden;margin-bottom:12px}
+ .gqbar i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#7c3aed,#d946ef);transition:width .3s linear}
+ .gqq{font-size:17px;line-height:1.35;margin:0 0 12px}
+ .gqo{display:grid;gap:8px}
+ .gqo button{border:2px solid var(--line);background:transparent;color:var(--text);border-radius:12px;padding:12px 14px;text-align:left;font-size:15px;font-weight:600}
+ .gqo button.sel{border-color:#7c3aed;background:rgba(124,58,237,.15)}
+ .gqo button.ok{border-color:#22c55e;background:rgba(34,197,94,.18)}
+ .gqo button.ko{border-color:#ef4444;background:rgba(239,68,68,.15)}
+ .gqo button:disabled{opacity:1}
+ .gqr{text-align:center;font-weight:700;margin:10px 0 4px;min-height:22px}.gqr.good{color:#22c55e}.gqr.bad{color:#ef4444}
+ .gqb{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
+ .gqb li{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:10px;background:rgba(127,127,127,.08)}
+ .gqb li.me{background:rgba(124,58,237,.2)}.gqb li em{font-style:normal;width:24px;text-align:center}.gqb li span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .gqa{position:relative;display:inline-grid;place-items:center;border-radius:50%;background:#7c3aed;color:#fff;font-style:normal;font-size:12px;overflow:hidden;flex:none}
+ .gqa img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+ #sh.gqs{max-height:92vh;overflow-y:auto}
  #tWatch.live{animation:wpulse 1.6s infinite}
  @keyframes wpulse{50%{transform:scale(1.15)}}
  .wp{flex:none;max-height:50vh;overflow-y:auto;overscroll-behavior:contain}
