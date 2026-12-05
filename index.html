@@ -1625,6 +1625,10 @@ function storedSession(){try{const k=Object.keys(localStorage).find(x=>/^sb-.*-a
 const TO=(p,ms)=>Promise.race([p,new Promise(r=>setTimeout(()=>r(undefined),ms))]);
 async function boot(){
  applyTheme();
+ /* lien d'invitation (?salle=…&c=…) : on le garde, même si la personne doit d'abord se connecter ou créer son compte */
+ try{const q0=new URLSearchParams(location.search),s0=q0.get('salle');
+  if(s0&&/^[0-9a-f-]{36}$/i.test(s0)){localStorage.setItem('vyro_pj',JSON.stringify({id:s0,c:String(q0.get('c')||'').replace(/[^0-9a-zA-Z]/g,'').slice(0,40),t:Date.now()}));history.replaceState(null,'',location.pathname+location.hash)}
+ }catch(e){}
  if(!sb){show('auth');$('#aErr').textContent='Impossible de charger Supabase. Ouvre VYRO une fois avec internet.';return}
  sb.auth.onAuthStateChange((ev,s)=>{tok=s?s.access_token:''});
  /* démarrage instantané façon WhatsApp : si on connaît déjà le compte, on ouvre tout de suite avec ce qui est gardé sur le téléphone, le réseau se met à jour ensuite */
@@ -1976,6 +1980,8 @@ setInterval(()=>{if(!document.hidden&&me)syncInbox()},45000);
 
 function openFromUrl(){
  try{
+  const pj=(()=>{try{const o=JSON.parse(localStorage.getItem('vyro_pj')||'null');localStorage.removeItem('vyro_pj');return o&&o.id&&Date.now()-(o.t||0)<7*864e5?o:null}catch(e){return null}})();
+  if(pj&&typeof window.__joinByLink==='function'){window.__joinByLink(pj.id,pj.c);return}
   const q=new URLSearchParams(location.search),cid=q.get('open'),vid=q.get('v');
   if(!cid&&!vid)return;
   history.replaceState(null,'',location.pathname+location.hash);
@@ -6846,6 +6852,10 @@ if(isNativeApp()){
    const L=window.__vyroLast;if(L&&L.c===q&&Date.now()-L.t<9000)return;
    const c=chats.find(x=>x.id===q);if(c){window.__vyroLast={c:q,t:Date.now()};try{openThread(q)}catch(e){}}
   }
+  if(window.__vyroJoin&&typeof me!=='undefined'&&me&&typeof chats!=='undefined'&&chats&&typeof window.__joinByLink==='function'){
+   const j=String(window.__vyroJoin).split('|');window.__vyroJoin=null;
+   if(/^[0-9a-f-]{36}$/i.test(j[0]||''))window.__joinByLink(j[0],j[1]||'');
+  }
   if(window.__vyroCall){const t=window.__vyroCall;window.__vyroCall=0;if(Date.now()-t<15000&&typeof me!=='undefined'&&me)try{pendingInvites()}catch(e){}}
  },600);
 }
@@ -10258,15 +10268,30 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
   const i=$('#wci'),t=i.value.trim();if(!t||!W.room||CM.sending)return;
   if(!navigator.onLine){toast('Pas de connexion');return}
   CM.sending=true;const b=$('#wcb');b.disabled=true;
-  const {error}=await sb.rpc('vyro_watch_say',{p_id:W.room.id,p_body:t});
+  const rid=W.room.id;
+  const say=()=>TO(sb.rpc('vyro_watch_say',{p_id:rid,p_body:t}),12000);
+  let res;
+  try{
+   res=await say();
+   /* session expirée : on la renouvelle et on réessaie une fois */
+   if(res&&res.error&&/non_connecte|jwt|401|not_authenticated/i.test(String(res.error.message||'')+String(res.error.code||''))){
+    try{await TO(sb.auth.refreshSession(),6000)}catch(e2){}
+    res=await say();
+   }
+  }catch(e3){res={error:{message:'net'}}}
   CM.sending=false;b.disabled=false;
+  if(!res){toast('Connexion trop lente · ton message est gardé, réessaie');cmFetch();return}
+  const {data,error}=res;
   if(error){
-   const m=error.message||'';
-   toast(/trop_vite/.test(m)?'Doucement 🙂 trop de messages d’un coup':/no_session/.test(m)?'Aucune séance en cours':/pass_required/.test(m)?'Abonnement requis pour écrire':'Message non envoyé');
-   if(/pass_required/.test(m))loadAccess(W.room.id);
+   const m=String(error.message||'');
+   toast(/trop_vite/.test(m)?'Doucement 🙂 trop de messages d’un coup':/no_session/.test(m)?'Aucune séance en cours':/pass_required/.test(m)?'Abonnement requis pour écrire':/non_connecte|jwt|not_authenticated/i.test(m)?'Session expirée · reconnecte-toi':/net|fetch|network/i.test(m)?'Pas de connexion · ton message est gardé, réessaie':'Message non envoyé · réessaie');
+   if(/pass_required/.test(m))loadAccess(rid);
    return;
   }
-  i.value='';i.focus();cmFetch();
+  i.value='';i.focus();
+  /* affichage immédiat (sans attendre le réseau) */
+  try{if(data!=null&&W.room&&W.room.id===rid){cmAdd([{id:+data,user_id:me.id,name:me.display_name||me.username||'Moi',avatar_url:me.avatar_url||null,body:t,created_at:new Date().toISOString()}]);const bx=$('#wcl');if(bx)bx.scrollTop=bx.scrollHeight}}catch(e4){}
+  cmFetch();
  };
  $('#wcl').onclick=async e=>{
   const x=e.target.closest('[data-cmdel]');if(!x)return;
@@ -10278,6 +10303,10 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
 
  /* --- téléchargements (VYRO Plus 1 mois) : fichiers gardés dans l'appli --- */
  const DL={q:[],cur:null,ab:null,prog:{},spd:{},run:false,err:{}};
+ /* appli Android (APK) : notification avec barre de progression + téléchargement qui continue écran éteint / appli en arrière-plan */
+ const NATDL=()=>{try{return window.VyroDL&&typeof window.VyroDL.update==='function'?window.VyroDL:null}catch(e){return null}};
+ const fmtEta=t=>t>=3600?Math.floor(t/3600)+' h '+Math.floor(t%3600/60)+' min':t>=60?Math.ceil(t/60)+' min':Math.ceil(t)+' s';
+ let nLast=0;
  const dlKey=()=>'vyro_dl_'+(me&&me.id||'x');
  const dlMeta=()=>{try{return JSON.parse(localStorage.getItem(dlKey())||'{}')}catch(e){return {}}};
  const dlSave=o=>{try{localStorage.setItem(dlKey(),JSON.stringify(o))}catch(e){}};
@@ -10354,6 +10383,11 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
    const dt=(performance.now()-t0)/1000;
    if(dt>1){const bps=got/dt;DL.spd[it.id]={bps,eta:total?Math.max(0,(total-have_)/bps):0}}
    dlSave(meta);dlPaint(it.id);
+   const N=NATDL();
+   if(N){const nw=Date.now();if(nw-nLast>1000){nLast=nw;try{
+    const pc=Math.round((DL.prog[it.id]||0)*100),sp=DL.spd[it.id];
+    N.update(it.label||it.title||'VYRO',pc,pc+' %'+(sp?' · '+(sp.bps/1048576).toFixed(1)+' Mo/s'+(sp.eta?' · reste '+fmtEta(sp.eta):''):'')+(DL.q.length>1?' · '+(DL.q.length-1)+' en attente':''))
+   }catch(e){}}}
   };
   /* 1er morceau seul : on apprend la taille totale, puis on vérifie la place */
   if(!total||!have.has(0)||have.get(0)!==Math.min(DLP,total||DLP)){
@@ -10379,15 +10413,17 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
  }
  async function dlPump(){
   if(DL.run)return;DL.run=true;
+  const N=NATDL();try{if(N)N.start('Téléchargement VYRO','Préparation…')}catch(e){}
   while(DL.q.length){
    const it=DL.q[0];DL.cur=it.id;dlPaint(it.id);
-   try{await dlRun(it);toast('Téléchargé ✅ '+(it.label||it.title))}
+   try{await dlRun(it);toast('Téléchargé ✅ '+(it.label||it.title));try{if(N)N.done(it.label||it.title||'Terminé')}catch(e){}}
    catch(e){
     const m=String(e&&e.message||'');
     if(!(e&&e.name==='AbortError')){DL.err[it.id]=1;toast(m==='space'?'Pas assez d’espace sur le téléphone':'Téléchargement interrompu · touche pour reprendre')}
    }
    DL.q.shift();DL.cur=null;dlPaint(it.id);
   }
+  try{if(N)N.stop()}catch(e){}
   DL.run=false;DL.ab=null;
  }
  function dlGet(mid){
@@ -10493,11 +10529,52 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
  const _rd=document.getElementById('rowDl');if(_rd)_rd.onclick=()=>{if(me)dlAll()};
 
  /* --- invitation : amis avec VYRO Plus --- */
+ const BASEURL=()=>location.origin+location.pathname.replace(/[^/]*$/,'');
+ async function inviteUrl(r){
+  const {data,error}=await TO(sb.rpc('vyro_room_invite_code',{p_id:r.id}),10000)||{error:{message:'net'}};
+  if(error||!data)throw new Error(error&&error.message||'code');
+  return BASEURL()+'?salle='+encodeURIComponent(r.id)+'&c='+encodeURIComponent(data);
+ }
+ async function copyText(t){
+  try{if(navigator.clipboard&&navigator.clipboard.writeText){await navigator.clipboard.writeText(t);return true}}catch(e){}
+  try{const a=document.createElement('textarea');a.value=t;a.style.cssText='position:fixed;left:-999px;top:0;opacity:0';document.body.appendChild(a);a.focus();a.select();const ok=document.execCommand('copy');a.remove();return ok}catch(e){return false}
+ }
+ function linkBlock(s,r){
+  const box=s.querySelector('#ivBox');if(!box||!box.parentNode)return;
+  const d=document.createElement('div');d.className='ivlink';d.style.cssText='margin:0 0 14px;padding:12px;border-radius:14px;background:rgba(127,90,255,.12)';
+  d.innerHTML='<div style="font-weight:700;margin-bottom:8px">🔗 Inviter avec un lien</div><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="cta" data-k="copy" style="flex:1;min-width:110px">Copier</button><button type="button" class="cta" data-k="wa" style="flex:1;min-width:110px">WhatsApp</button>'+(navigator.share?'<button type="button" class="cta" data-k="share" style="flex:1;min-width:110px">Partager</button>':'')+'</div><p class="rmnote" style="margin:8px 0 0">Ton ami ouvre le lien, se connecte à VYRO et rejoint la salle.</p>';
+  box.parentNode.insertBefore(d,box);
+  d.onclick=async e=>{
+   const b=e.target.closest('[data-k]');if(!b||b.disabled)return;
+   b.disabled=true;
+   try{
+    const url=await inviteUrl(r);
+    const txt='🎬 '+(me.display_name||me.username||'Un ami')+' t’invite à regarder « '+r.name+' »'+(W.title?' · '+W.title:'')+' sur VYRO :\n'+url;
+    if(b.dataset.k==='copy'){toast(await copyText(url)?'Lien copié ✅':'Copie impossible')}
+    else if(b.dataset.k==='wa'){const a=document.createElement('a');a.href='https://wa.me/?text='+encodeURIComponent(txt);a.target='_blank';a.rel='noopener';document.body.appendChild(a);a.click();a.remove()}
+    else if(b.dataset.k==='share'){try{await navigator.share({title:'VYRO',text:txt,url})}catch(x){}}
+   }catch(err){toast('Lien impossible pour l’instant · réessaie')}
+   b.disabled=false;
+  };
+ }
+ async function joinByLink(id,code){
+  try{
+   if(!chats.some(c=>c.id===id)){
+    const res=await TO(sb.rpc('vyro_room_join_code',{p_id:id,p_code:code||''}),12000);
+    if(!res||res.error){toast(res&&res.error&&/bad_code/.test(res.error.message||'')?'Lien d’invitation invalide ou expiré':res&&res.error&&/room_full/.test(res.error.message||'')?'Cette salle est pleine':'Impossible de rejoindre la salle');return}
+    try{await refreshMeta()}catch(e){}
+   }
+   if(chats.some(c=>c.id===id)){toast('Salle rejointe ✅');openThread(id)}
+   else toast('Salle rejointe · ouvre l’onglet Salons pour la retrouver');
+  }catch(e){toast('Impossible de rejoindre la salle')}
+ }
+ window.__joinByLink=joinByLink;
  async function invSheet(){
   if(!cur||!W.room)return;
   const r=W.room,fr=friendsList();
   const priv=r.is_public===false;
   const s=openSheet('Inviter à regarder',`<p class="rmdesc">${priv?'Invite tes amis dans cette salle privée. Ils reçoivent ton invitation en message.':'Invite tes amis qui ont <b>VYRO Plus</b> : le salon est gratuit pour eux. Ils reçoivent ton invitation en message.'}</p><div id="ivBox"><p class="rmnote">Chargement…</p></div>`);
+  linkBlock(s,r);
   let plus=new Set();
   if(!priv)try{const {data,error}=await sb.rpc('vyro_plus_flags',{p_ids:fr.map(f=>f.uid)});if(!error&&Array.isArray(data))plus=new Set(data)}catch(e){}
   const list=priv?fr:fr.filter(f=>plus.has(f.uid)),hid=fr.length-list.length;
