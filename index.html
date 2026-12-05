@@ -1403,6 +1403,7 @@ i.lk .ic{width:13px;height:13px}
 <nav id="nav">
  <button data-t="chat" class="cur"><span class="ico" data-i="chat"></span>Chat<i class="nb" id="nbChat" hidden></i></button>
  <button data-t="salons"><span class="ico" data-i="hash"></span>Salons</button>
+ <button data-t="videos"><span class="ico" data-i="play"></span>Vidéos</button>
  <button data-t="profile"><span class="ico" data-i="user"></span>Profil</button>
 </nav>
 
@@ -2290,7 +2291,7 @@ function openMsgMenu(id){
   if(rx){const b=rx.closest('.b'),m=cur.msgs.find(x=>String(x.id)===b.dataset.id);if(m)react(m,rx.dataset.rx);return}
   const q=e.target.closest('[data-q]');
   if(q){const t=tm.querySelector(`.b[data-id="${q.dataset.q}"]`);if(t){t.scrollIntoView({block:'center',behavior:'smooth'});t.classList.add('flash');setTimeout(()=>t.classList.remove('flash'),1200)}return}
-  const vl=e.target.closest('.vl');if(vl){e.preventDefault();if(vl.dataset.s){if(typeof window.__joinByLink==='function')window.__joinByLink(vl.dataset.s,vl.dataset.c||'');return}openSharedVideo(vl.dataset.v);return}
+  const vl=e.target.closest('.vl');if(vl){e.preventDefault();if(vl.dataset.gq){if(typeof window.__gqOpen==='function')window.__gqOpen();return}if(vl.dataset.s){if(typeof window.__joinByLink==='function')window.__joinByLink(vl.dataset.s,vl.dataset.c||'');return}openSharedVideo(vl.dataset.v);return}
   const im=e.target.closest('.cimg');if(im){openMedia(im.dataset.full);return}
   const b=e.target.closest('.b[data-id]');if(!b||e.target.closest('video,audio,.spd'))return;
   const now=Date.now();
@@ -4247,7 +4248,9 @@ function lkBody(b){
  all.sort((a,b)=>a.i-b.i);
  let out='',i=0;
  for(const x of all){if(x.i<i)continue;out+=esc(s.slice(i,x.i))+x.h;i=x.i+x.l}
- return out+esc(s.slice(i));
+ out+=esc(s.slice(i));
+ if(/^🧠\s.*Quiz/.test(s))out+='<br><a class="vl vls" data-gq="1" href="#">🧠 Jouer au quiz</a>';
+ return out;
 }
 async function openSharedVideo(id){
  try{
@@ -9662,6 +9665,7 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
     RM.list=data;RM.by={};data.forEach(r=>RM.by[r.id]=r);RM.ts=Date.now();viewersLoad()}
    if(!RM.canTs){const c=await sb.rpc('vyro_room_can_create');if(!c.error){RM.can=!!c.data;RM.canTs=1}}
    if(!error&&data)rmSave();
+   try{if(!error&&data&&curScreen==='chat'&&filter!=='group'){const g0=RM.list.find(x=>x.category==='general'&&x.official)||RM.list.find(x=>x.category==='general');const sg=g0?[g0.banner_url,g0.avatar_url,g0.name,g0.emoji,g0.descr].join('|'):'';if(sg!==RM.pinSig)pinOtaku()}}catch(e){}
    /* plus besoin de « rejoindre » : tout le monde est membre de tous les salons publics (l'accès payant reste vérifié à part) */
    if(!RM.ajAll&&RM.list.some(r=>!r.joined&&r.is_public!==false&&!r.parent_id)){RM.ajAll=1;const j=await sb.rpc('vyro_rooms_autojoin');if(!j.error){RM.busy=false;await loadChats();RM.ts=0;return loadRooms(true)}RM.ajAll=0}
    const g=RM.list.find(r=>r.category==='general'&&r.official&&!r.joined&&!RM.aj[r.id]);
@@ -9675,7 +9679,8 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
  const SEA_RE=/^🎬\s.*a lancé une séance/;
  try{const _vm=visibleMsgs;visibleMsgs=function(){const a=_vm.apply(this,arguments);return Array.isArray(a)?a.filter(m=>!(m&&typeof m.body==='string'&&SEA_RE.test(m.body))):a}}catch(e){}
  /* retour dans l'onglet Salons / Chat : on redessine la liste (elle pouvait être restée « brute » pendant qu'on était dans le salon) */
- try{const _sh2=show;show=function(n){const was=curScreen;const r=_sh2.apply(this,arguments);try{if(curScreen==='chat'&&was!=='chat')renderChats()}catch(e){}return r}}catch(e){}
+ try{const _sh2=show;show=function(n){const was=curScreen;const r=_sh2.apply(this,arguments);try{if(curScreen==='chat'&&was!=='chat'){renderChats();loadRooms(false)}}catch(e){}return r}}catch(e){}
+ document.addEventListener('visibilitychange',()=>{try{if(!document.hidden&&curScreen==='chat')loadRooms(true)}catch(e){}});
  window.__RM=RM;
  window.addEventListener('online',()=>{try{RM.ts=0;if(curScreen==='chat'&&filter==='group')loadRooms(true)}catch(e){}});
 
@@ -9960,6 +9965,7 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
   rmSeed();
   const r=RM.list.find(x=>x.category==='general'&&x.official)||RM.list.find(x=>x.category==='general');
   if(!r){if(!pinOtaku.busy){pinOtaku.busy=1;loadRooms(false).then(()=>{pinOtaku.busy=0;if(curScreen==='chat'&&filter!=='group'&&!L.querySelector(':scope>.otk')&&RM.list.some(x=>x.category==='general'))pinOtaku()},()=>{pinOtaku.busy=0})}return}
+  RM.pinSig=[r.banner_url,r.avatar_url,r.name,r.emoji,r.descr].join('|');
   const c=(chats||[]).find(x=>x.id===r.id);
   if(!c)return;
   const sea=c.last&&SEA_RE.test(c.last);
@@ -10337,6 +10343,7 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
  }
  gqBan.onclick=()=>{if(gqBan.dataset.sid)gqPlay(gqBan.dataset.sid)};
  tq.onclick=()=>gqOpen();
+ window.__gqOpen=()=>gqOpen();
  const gqStop=()=>{GQ.sid=null;if(GQ.timer){clearTimeout(GQ.timer);GQ.timer=null}if(GQ.tick){clearInterval(GQ.tick);GQ.tick=null}};
  function gqPicker(msg){
   gqStop();
@@ -10362,8 +10369,9 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
   gqPicker();
  }
  function gqPlay(sid){
-  gqStop();GQ.sid=sid;GQ.key='';GQ.st=null;GQ.pick=null;
+  gqStop();
   const s=openSheet('🧠 Quiz · '+esc(W.room?W.room.name:'Groupe'),'<div id="gqB"><p class="gqm">Connexion au quiz…</p></div>');
+  GQ.sid=sid;GQ.key='';GQ.st=null;GQ.pick=null;
   s.classList.add('gqs');
   sheetHook=()=>{gqStop();s.classList.remove('gqs')};
   gqPoll();
@@ -11937,7 +11945,7 @@ html[data-forced="1"] #s-chat #chatList .chat.otk:not(.hasbn)::after{display:non
    if(filter!==f||!document.querySelector('#chatList .chat,#chatList .svs2')){filter=f;try{NOW()}catch(e){}}
    const t=Date.now();
    /* le réseau se met à jour juste après l'affichage, et pas à chaque touche */
-   if(t-lastNet>15000){lastNet=t;setTimeout(()=>{try{loadChats();loadStories();if(filter==='group')loadRooms(true)}catch(e){}},120)}
+   if(t-lastNet>15000){lastNet=t;setTimeout(()=>{try{loadChats();loadStories();loadRooms(filter==='group')}catch(e){}},120)}
    else if(f==='group')setTimeout(()=>{try{loadRooms(false)}catch(e){}},120);
    return;
   }
@@ -12172,6 +12180,10 @@ boot();
 #s-chat #chatList .chat.hasbn .r1 b,#s-chat #chatList .chat.hasbn .lm,#s-chat #chatList .chat.hasbn .tm{text-shadow:0 1px 3px rgba(0,0,0,.95),0 0 8px rgba(0,0,0,.7)}
 #s-chat #chatList .chat.otk.hasimg::before{background:linear-gradient(90deg,rgba(8,4,24,.92) 0%,rgba(8,4,24,.78) 55%,rgba(8,4,24,.45) 100%)!important}
 #s-chat #chatList .chat.otk.hasimg *{text-shadow:0 1px 4px rgba(0,0,0,.95),0 0 10px rgba(0,0,0,.75)}
+#s-chat #chatList .chat.otk.hasimg::before{z-index:1}
+html:root #s-chat #chatList .chat.otk .otx b,html:root #s-chat #chatList .chat.otk .otm time{color:#fff!important}
+html:root #s-chat #chatList .chat.otk .otx small{color:rgba(255,255,255,.92)!important}
+html:root #s-chat #chatList .chat.otk .otx b i{color:#fff!important;background:rgba(255,255,255,.22)!important}
 /* Salons : bandeau de jeux plus petit (comme Otaku Niger) */
 .svgs{height:112px!important;border-radius:20px!important}
 .svgi{left:14px!important;right:110px!important;bottom:12px!important}
