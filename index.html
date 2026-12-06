@@ -88,6 +88,8 @@ button{cursor:pointer}
 .vplus{position:absolute;right:16px;top:calc(env(safe-area-inset-top) + 74px);z-index:6;width:50px;height:50px}
 .feed{position:absolute;inset:0;overflow-y:scroll;scroll-snap-type:y mandatory;scrollbar-width:none}
 .feed::-webkit-scrollbar{display:none}
+.vbuf{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;border:4px solid rgba(255,255,255,.25);border-top-color:#fff;opacity:0;pointer-events:none;z-index:3;transition:opacity .2s}.post.buf .vbuf{opacity:1;animation:vbspin .8s linear infinite}@keyframes vbspin{to{transform:rotate(360deg)}}
+.post video{background:#0b0618}
 .post{position:relative;height:100%;scroll-snap-align:start;scroll-snap-stop:always;overflow:hidden}
 .media,.media svg,.media video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
 .shade{position:absolute;inset:0;background:linear-gradient(transparent 50%,rgba(0,0,0,.78))}
@@ -1345,9 +1347,10 @@ i.lk .ic{width:13px;height:13px}
   <div class="pdn"><button type="button" class="pdname" id="pName"><span data-name></span><span class="ico" data-i="chev"></span></button>
    <div class="pdh2"><span class="muted" data-handle></span><span class="pbadges" id="pBadges"></span></div></div>
   <button type="button" class="pedit" id="pEdit"><span class="ico" data-i="pencil"></span>Modifier le profil</button>
-  <div class="pdtabs" id="pdTabs"><button type="button" class="cur" data-pt="main">Principal</button><button type="button" data-pt="bn">Bandeaux</button></div>
+  <div class="pdtabs" id="pdTabs"><button type="button" class="cur" data-pt="main">Principal</button><button type="button" data-pt="vid">Vidéos</button><button type="button" data-pt="bn">Bandeaux</button></div>
   <div class="pdpane" id="pdMain"></div>
   <div class="pdpane" id="pdAct" hidden></div>
+  <div class="pdpane" id="pdVid" hidden></div>
   <div class="pdpane" id="pdBn" hidden></div>
   <div hidden><b id="stLikes">0</b><b id="stFollowers">0</b><b id="stFollowing">0</b><b id="bcBal">0</b><p data-bio></p><div id="ptabs"></div><div id="grid"></div><button class="fab upl" tabindex="-1"></button></div>
  </div>
@@ -1515,7 +1518,7 @@ function tab(n){
  stack=[n];show(n);
  if(!me)return;
  if(n==='chat'){loadChats();loadStories()}
- if(n==='videos'){feedMode=false;$('#vBack').hidden=true;loadFeed()}
+ if(n==='videos'){feedMode=false;$('#vBack').hidden=true;const fo=window.__feedOk;if(fo&&fo.posts===posts&&fo.tab===tabV&&Date.now()-fo.at<150000&&posts.length)syncPlay();else loadFeed()}
  if(n==='profile')loadProfileData();
 }
 $$('#nav button').forEach(b=>b.onclick=()=>tab(b.dataset.t));
@@ -2385,9 +2388,24 @@ const mapPost=v=>({id:v.id,uid:v.user_id,user:(v.author&&v.author.username)||'?'
 const vurl=id=>MEDIA_URL+'/media/'+encodeURIComponent(id)+'?t='+encodeURIComponent(tok);
 const turl=id=>MEDIA_URL+'/thumb/'+encodeURIComponent(id)+'?t='+encodeURIComponent(tok);
 function play(v){const r=v.play();if(r&&r.catch)r.catch(()=>{v.muted=true;v.play().catch(()=>{});if(!document.querySelector('#sh.on')&&(curScreen==='videos'||curScreen==='user'))toast('Touche l’écran pour activer le son')})}
+function feedWin(i){
+ /* comme TikTok : seule la vidéo visible, la suivante (chargée d'avance) et la 3e sont téléchargées ; les lointaines sont libérées */
+ $$('#feed .post').forEach((el,k)=>{
+  const v=el.querySelector('video[data-src]');if(!v)return;
+  const d=k-i;
+  if(d>=-1&&d<=2){
+   if(!v.getAttribute('src')){v.src=v.dataset.src;try{v.load()}catch(e){}}
+   v.preload=(d===0||d===1)?'auto':'metadata';
+  }else if(Math.abs(d)>3&&v.getAttribute('src')){
+   try{v.pause();v.removeAttribute('src');v.load()}catch(e){}
+   el.classList.remove('buf');
+  }
+ });
+}
 function syncPlay(){
  const f=$('#feed');if(!f)return;
  const i=Math.round(f.scrollTop/(f.clientHeight||1));
+ feedWin(i);
  $$('#feed .post').forEach((el,k)=>{const v=el.querySelector('video,audio');if(!v)return;
   if(k===i&&curScreen==='videos'&&!el.classList.contains('paused'))play(v);else v.pause()});
  pgHydrate(i);pgHydrate(i+1);
@@ -2403,7 +2421,7 @@ async function loadFeed(){
   const r2=await qy;data=r2.data;error=r2.error||null;
  }
  if(error){toast('Impossible de charger les vidéos ('+String(error.message||error.code||'erreur').slice(0,60)+')');return}
- posts=(data||[]).map(mapPost).filter(p=>!blocks.has(p.uid));renderFeed();
+ posts=(data||[]).map(mapPost).filter(p=>!blocks.has(p.uid));window.__feedOk={posts,tab:tabV,at:Date.now()};renderFeed();
 }
 /* ---------- publications photo : défilement gauche/droite (comme TikTok) ---------- */
 const PGC={};
@@ -2431,7 +2449,7 @@ document.addEventListener('scroll',e=>{
 let feedMode=false;
 function postHTML(p){
  const lk=liked.has(p.id),sv=saved.has(p.id),fl=following.has(p.uid),h=hue(p.user);
- const media=(p.pages>0&&MEDIA_URL)?pgHTML(p):(p.fid&&MEDIA_URL)?`<video src="${vurl(p.id)}" ${p.tid?`poster="${turl(p.id)}"`:''} loop playsinline preload="metadata"></video>`:scene(sceneIdx(p.id));
+ const media=(p.pages>0&&MEDIA_URL)?pgHTML(p):(p.fid&&MEDIA_URL)?`<video data-src="${vurl(p.id)}" ${p.tid?`poster="${turl(p.id)}"`:''} loop playsinline webkit-playsinline preload="none"></video><i class="vbuf"></i>`:scene(sceneIdx(p.id));
  return `<article class="post" data-id="${p.id}"><div class="media">${media}</div><div class="shade"></div><div class="bigplay">${I('play','fill')}</div>
  <div class="rail"><div class="rav"><div class="ravc" data-a="profile" style="background:linear-gradient(135deg,hsl(${h} 80% 60%),hsl(${(h+50)%360} 70% 32%))">${esc(p.user[0].toUpperCase())}${(p.av&&MEDIA_URL)?`<img src="${aurl(p.uid,p.av)}" alt="" onerror="avErr(this)" loading="lazy">`:''}</div>${p.mine?'':`<button class="fol ${fl?'done':''}" data-a="follow" aria-label="Suivre">${I(fl?'check':'plus')}</button>`}</div>
   <button class="rbtn ${lk?'lk':''}" data-a="like">${I('heart')}<span>${fmt(p.likes)}</span></button>
@@ -2500,6 +2518,8 @@ $('#feed').addEventListener('click',e=>{
  },330);
 });
 /* si une vidéo ne se lit pas : on interroge le relais pour afficher la vraie raison sur la vidéo */
+['waiting','stalled'].forEach(ev=>$('#feed').addEventListener(ev,e=>{const p=e.target&&e.target.closest&&e.target.closest('.post');if(p&&!e.target.paused)p.classList.add('buf')},true));
+['playing','canplay','pause','emptied'].forEach(ev=>$('#feed').addEventListener(ev,e=>{const p=e.target&&e.target.closest&&e.target.closest('.post');if(p)p.classList.remove('buf')},true));
 $('#feed').addEventListener('error',async e=>{
  const v=e.target;if(!v||v.tagName!=='VIDEO')return;
  const post=v.closest('.post');if(!post||post.querySelector('.vmsg'))return;
@@ -8991,9 +9011,23 @@ ${R('.avgz')}{animation:avrg 8s ease-in-out infinite}
  function setTab(t){
   PT=t;
   document.querySelectorAll('#pdTabs button').forEach(b=>b.classList.toggle('cur',b.dataset.pt===t));
-  q$('#pdMain').hidden=t!=='main';q$('#pdBn').hidden=t!=='bn';
+  q$('#pdMain').hidden=t!=='main';q$('#pdBn').hidden=t!=='bn';const pv=q$('#pdVid');if(pv)pv.hidden=t!=='vid';
   if(t==='bn')drawBn();
+  if(t==='vid')loadMyVids();
  }
+ let MYV=[];
+ async function loadMyVids(){
+  const el=q$('#pdVid');if(!el||!me)return;
+  if(!MYV.length)el.innerHTML='<p class="empty">Chargement…</p>';
+  try{
+   const {data,error}=await TO(sb.from('vyro_videos').select(VCOLS).is('page_of',null).eq('user_id',me.id).order('created_at',{ascending:false}).limit(60));
+   if(error)throw error;
+   MYV=(data||[]).map(mapPost);
+   const likes=MYV.reduce((n,v)=>n+(v.likes||0),0);
+   el.innerHTML=`<div class="myvh"><b>${MYV.length}</b> vidéo${MYV.length>1?'s':''} · <b>${fmt(likes)}</b> J’aime</div><div class="grid">${gridHTML(MYV,'Tu n’as pas encore publié de vidéo. Appuie sur Vidéos puis sur + pour en publier une.')}</div>`;
+  }catch(e){if(!MYV.length)el.innerHTML='<p class="empty">Impossible de charger tes vidéos. Vérifie ta connexion.</p>'}
+ }
+ const pvd=q$('#pdVid');if(pvd)pvd.onclick=e=>{const th=e.target.closest('.th');if(th&&MYV.length)openViewer(MYV,+th.dataset.i)};
  const tabs=q$('#pdTabs');if(tabs)tabs.onclick=e=>{const b=e.target.closest('[data-pt]');if(b)setTab(b.dataset.pt)};
 
  /* ---------- Principal ---------- */
@@ -9133,6 +9167,7 @@ ${R('.avgz')}{animation:avrg 8s ease-in-out infinite}
 .uacts2 .pedit{margin:0;flex:1;width:auto}
 .uacts2.one{margin-top:12px}
 .pdtabs{display:flex;margin:22px 16px 0;border-bottom:1.5px solid var(--line)}
+#pdVid .myvh{padding:14px 18px 4px;color:var(--muted);font-size:14px}#pdVid .myvh b{color:var(--text)}#pdVid .grid{padding:6px 8px 120px}
 .pdtabs button{flex:1;position:relative;background:none;border:0;padding:14px 4px;font-size:17px;font-weight:600;color:var(--muted)}
 .pdtabs button.cur{color:var(--text)}
 .pdtabs button.cur::after{content:"";position:absolute;left:12%;right:12%;bottom:-1.5px;height:3.5px;border-radius:3px;background:#c084fc;box-shadow:0 0 10px #a855f7}
