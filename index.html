@@ -1385,7 +1385,7 @@ i.lk .ic{width:13px;height:13px}
   </div>
   <div class="card" style="margin-top:14px">
    <div class="row" data-go="logout"><span class="ri" data-i="back"></span><div class="rt"><b>Se déconnecter</b></div></div>
-   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 120</p>
+   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 121</p>
   </div>
  </div>
 </section>
@@ -1406,6 +1406,7 @@ i.lk .ic{width:13px;height:13px}
 <nav id="nav">
  <button data-t="chat" class="cur"><span class="ico" data-i="chat"></span>Chat<i class="nb" id="nbChat" hidden></i></button>
  <button data-t="salons"><span class="ico" data-i="hash"></span>Salons</button>
+ <button id="navPlus" type="button" aria-label="Publier"><span class="npl"><span class="ico" data-i="plus"></span></span></button>
  <button data-t="videos"><span class="ico" data-i="play"></span>Vidéos</button>
  <button data-t="profile"><span class="ico" data-i="user"></span>Profil</button>
 </nav>
@@ -2620,15 +2621,8 @@ function sendVideo(file,dur,token,onProg){
  });
 }
 $$('.upl').forEach(b=>b.onclick=()=>{if(MEDIA_URL&&navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)openCam(true);else uploadSheet()});
-window.__pubChoose=function(){
- const canCam=!!(MEDIA_URL&&navigator.mediaDevices&&navigator.mediaDevices.getUserMedia);
- if(!canCam){uploadSheet();return}
- openSheet('Publier une vidéo',`<button class="cta" id="pcCam" type="button">${I('camera')}Filmer avec la caméra</button>
- <button class="cta alt" id="pcGal" type="button" style="margin-top:10px">${I('plus')}Choisir dans la galerie</button>
- <p class="muted" style="font-size:13px;margin-top:12px">Vidéo de 20 Mo maximum (environ une minute).</p>`);
- $('#pcCam').onclick=()=>{closeSheet();setTimeout(()=>openCam(true),260)};
- $('#pcGal').onclick=()=>{closeSheet();setTimeout(()=>uploadSheet(),260)};
-};
+window.__pubChoose=function(){if(MEDIA_URL&&navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)openCam('both');else uploadSheet()};
+$('#navPlus').onclick=()=>window.__pubChoose();
 
 /* ---------- profil ---------- */
 const G={vid:[],like:[],fav:[]};
@@ -3478,14 +3472,14 @@ function updHint(now){
 }
 
 /* ---------- ouverture / fermeture ---------- */
-let postMode=false;
+let postMode=false,unified=false;
 function applyPost(){
- $('#camGal').hidden=false;$('#pvPost').hidden=!postMode;$('#pvStory').hidden=postMode;
- $('#camDraft').hidden=!postMode;$('#pvDraft').hidden=!postMode;if(postMode)updDraftBtn();
- $('.camtip').textContent=postMode?'Maintiens pour filmer · ou ouvre ta galerie':'Appuie : photo · Maintiens : vidéo · ou galerie';
+ $('#camGal').hidden=false;$('#pvPost').hidden=!postMode;$('#pvStory').hidden=postMode&&!unified;
+ $('#camDraft').hidden=!postMode||unified;$('#pvDraft').hidden=!postMode||unified;if(postMode&&!unified)updDraftBtn();
+ $('.camtip').textContent=(postMode&&!unified)?'Maintiens pour filmer · ou ouvre ta galerie':'Appuie : photo · Maintiens : vidéo · ou galerie';
 }
 function openCam(post){
- postMode=post===true;applyPost();
+ unified=post==='both';postMode=post===true||unified;applyPost();
  camOn=true;camMode='f';csel=null;items.length=0;updDel();$('#camStkP').classList.remove('on');
  push('cam');fit();renderStrip();setRail();startCam();
 }
@@ -3515,9 +3509,18 @@ async function storyFromFile(f){
   back();toast('Story publiée ✅');
  }catch(x){toast('Publication impossible, réessaie')}
 }
-$('#pvPost').onclick=()=>{
- if(!cap||cap.type!=='video')return;
- const f=capFile(),d=cap.dur;goPublish(f,d);
+async function prepVideo(f,min){
+ if(!f||f.size<=(min||8000000))return f;
+ let s=null,last=-10;
+ try{s=await shrinkVideo(f,p=>{const pc=Math.round(p*100);if(pc-last>=10){last=pc;toast('Optimisation de la vidéo… '+pc+' %')}},f.size>MAX_VIDEO)}catch(e){}
+ return (s&&(f.size>MAX_VIDEO||s.size<f.size*.9))?s:f;
+}
+$('#pvPost').onclick=async()=>{
+ if(!cap)return;
+ if(cap.type==='image'){const pf=capFile();closePreview(true);back();setTimeout(()=>phOpen([pf]),320);return}
+ if(cap.type!=='video')return;
+ const b=$('#pvPost'),old=b.innerHTML,d=cap.dur;b.disabled=true;
+ try{const f=await prepVideo(capFile(),16000000);goPublish(f,d)}finally{b.disabled=false;b.innerHTML=old}
 };
 function camMsg(t){const m=$('#camMsg');m.classList.toggle('on',!!t);$('#camMsgT').textContent=t||''}
 async function startCam(){
@@ -3654,7 +3657,7 @@ shut.addEventListener('pointerdown',e=>{
  if(recording||holdT)return;
  holdT=setTimeout(()=>{holdT=0;if(startRec()){recording=true;shut.classList.add('rec')}},350);
 });
-shut.addEventListener('pointerup',()=>{if(holdT){clearTimeout(holdT);holdT=0;if(postMode)toast('Maintiens le bouton pour filmer');else takePhoto()}else if(recording)stopRec()});
+shut.addEventListener('pointerup',()=>{if(holdT){clearTimeout(holdT);holdT=0;if(postMode&&!unified)toast('Maintiens le bouton pour filmer');else takePhoto()}else if(recording)stopRec()});
 shut.addEventListener('pointercancel',()=>{if(holdT){clearTimeout(holdT);holdT=0}else if(recording)stopRec()});
 shut.addEventListener('contextmenu',e=>e.preventDefault());
 
@@ -3988,6 +3991,7 @@ $('#pvStory').onclick=async()=>{
   let blob=cap.blob;const kind=cap.type;
   if(kind==='video'){
    blob=new File([blob],'story.'+(blob.type.includes('mp4')?'mp4':'webm'),{type:blob.type.split(';')[0]});
+   blob=await prepVideo(blob,16000000);
    if(blob.size>MAX_VIDEO)throw new Error('too_large');
   }
   await publishStory(blob,kind,cap.dur||0);
@@ -6212,8 +6216,19 @@ async function phOpen(files){
  const gal=$('#camGal'),inp=$('#camFile');if(!gal||!inp)return;
  const prev=inp.onchange;
  gal.onclick=()=>{inp.multiple=!!postMode;inp.click()};
- inp.onchange=e=>{
+ inp.onchange=async e=>{
   const fl=[...e.target.files];
+  if(unified){
+   e.target.value='';if(!fl.length)return;
+   const imgs=fl.filter(f=>String(f.type).startsWith('image/'));
+   if(fl.length>1&&imgs.length===fl.length){back();setTimeout(()=>phOpen(imgs),320);return}
+   const f=fl[0];
+   try{
+    if(String(f.type).startsWith('image/')){showPreview('image',await fitJpeg(f,1080,1920));return}
+    if(String(f.type).startsWith('video/')){let d=0;try{d=Math.round(await vidDur(f))||0}catch(x){}showPreview('video',f,d);return}
+   }catch(x){toast('Fichier illisible');return}
+   toast('Choisis une photo ou une vidéo');return;
+  }
   if(postMode&&fl.length&&fl.some(f=>String(f.type).startsWith('image/'))&&!String(fl[0].type).startsWith('video/')){
    e.target.value='';back();setTimeout(()=>phOpen(fl.filter(f=>String(f.type).startsWith('image/'))),320);return}
   if(fl.length>1)e.target.files=(()=>{const d=new DataTransfer();d.items.add(fl[0]);return d.files})();
@@ -12521,6 +12536,15 @@ html:root[data-theme=dark] #s-thread .thead{background:rgba(0,0,0,.55)!important
 #s-thread.wlc.wkb #wcl{min-height:90px}
 #s-thread.wlc #wChat{min-height:0}
 #s-thread.wlc #wcf{flex:none}
+</style>
+<style id="vyroP4">
+#nav #navPlus{flex:0 0 78px;overflow:visible;color:#fff!important}
+#nav #navPlus::before,#nav #navPlus::after{display:none!important}
+#nav #navPlus .npl{display:grid;place-items:center;width:58px;height:46px;border-radius:18px;margin-top:-8px;background:linear-gradient(135deg,#22d3ee,#3b82f6 38%,#8b5cf6 72%,#ec4899);box-shadow:0 8px 20px rgba(99,102,241,.55),0 0 0 3px var(--nav,rgba(255,255,255,.9))}
+#nav #navPlus .ico .ic,#nav #navPlus .npl .ic{width:28px!important;height:28px!important;color:#fff!important;stroke-width:3}
+#nav #navPlus:active .npl{transform:scale(.92)}
+#s-chat #chatList .chat .pmoon,#s-chat #chatList .chat .pdot,.urow .pmoon,.urow .pdot{z-index:12!important;right:-3px!important;bottom:-3px!important}
+#s-chat #chatList .chat .av{overflow:visible!important}
 </style>
 </body>
 </html>
