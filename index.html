@@ -1385,6 +1385,7 @@ i.lk .ic{width:13px;height:13px}
   </div>
   <div class="card" style="margin-top:14px">
    <div class="row" data-go="logout"><span class="ri" data-i="back"></span><div class="rt"><b>Se déconnecter</b></div></div>
+   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 120</p>
   </div>
  </div>
 </section>
@@ -3736,10 +3737,44 @@ async function squareJpeg(file,n){
  c.width=c.height=n;c.getContext('2d').drawImage(b,(w-s)/2,(h-s)/2,s,s,0,0,n,n);
  return toJpeg(c,.88);
 }
-async function fitJpeg(file,mw,mh){
+async function fitJpeg(file,mw,mh,q){
  const b=await loadBmp(file),w=b.width||b.naturalWidth,h=b.height||b.naturalHeight,k=Math.min(1,mw/w,mh/h),c=document.createElement('canvas');
  c.width=Math.round(w*k);c.height=Math.round(h*k);c.getContext('2d').drawImage(b,0,0,c.width,c.height);
- return toJpeg(c,.9);
+ return toJpeg(c,q||.82);
+}
+/* allège une vidéo (720p max, ~1,3 Mbit/s) en la relisant : renvoie un File plus léger, ou null si impossible */
+async function shrinkVideo(file,onP,allowWebm){
+ const v=document.createElement('video');let url=null,ac=null,rec=null,iv=0,stopRaf=false;
+ const cleanup=()=>{stopRaf=true;try{clearInterval(iv)}catch(e){}try{if(rec&&rec.state!=='inactive')rec.stop()}catch(e){}try{ac&&ac.close()}catch(e){}try{v.pause();v.removeAttribute('src');v.load()}catch(e){}if(url)try{URL.revokeObjectURL(url)}catch(e){}};
+ try{
+  if(typeof MediaRecorder==='undefined')return null;
+  const types=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4'].concat(allowWebm?['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm']:[]);
+  const mt=types.find(t=>{try{return MediaRecorder.isTypeSupported(t)}catch(e){return false}});
+  if(!mt)return null;
+  url=URL.createObjectURL(file);v.playsInline=true;v.preload='auto';v.src=url;
+  await new Promise((ok,ko)=>{v.onloadedmetadata=ok;v.onerror=()=>ko(new Error('meta'));setTimeout(()=>ko(new Error('timeout')),10000)});
+  const dur=v.duration,vw=v.videoWidth,vh=v.videoHeight;
+  if(!(dur>0)||dur>300||!vw||!vh){cleanup();return null}
+  const k=Math.min(1,960/Math.max(vw,vh)),W=Math.max(2,Math.round(vw*k/2)*2),H=Math.max(2,Math.round(vh*k/2)*2);
+  const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
+  const cs=c.captureStream(30);
+  ac=new (window.AudioContext||window.webkitAudioContext)();await ac.resume();
+  try{const src=ac.createMediaElementSource(v),dst=ac.createMediaStreamDestination();src.connect(dst);const at=dst.stream.getAudioTracks()[0];if(at)cs.addTrack(at)}catch(e){}
+  rec=new MediaRecorder(cs,{mimeType:mt,videoBitsPerSecond:1300000,audioBitsPerSecond:96000});
+  const chunks=[];rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+  const done=new Promise(r=>{rec.onstop=r});
+  x.drawImage(v,0,0,W,H);rec.start(500);
+  try{await v.play()}catch(e){cleanup();return null}
+  const t0=performance.now();
+  const draw=()=>{try{x.drawImage(v,0,0,W,H)}catch(e){}if(onP)try{onP(Math.min(1,v.currentTime/dur))}catch(e){}};
+  if(v.requestVideoFrameCallback){const loop=()=>{if(stopRaf)return;draw();v.requestVideoFrameCallback(loop)};v.requestVideoFrameCallback(loop)}
+  await new Promise(res=>{iv=setInterval(()=>{if(!v.requestVideoFrameCallback)draw();if(v.ended||v.currentTime>=dur-.05||performance.now()-t0>dur*1000+10000){clearInterval(iv);res()}},100)});
+  stopRaf=true;v.pause();rec.stop();await done;
+  const type=rec.mimeType||mt,blob=new Blob(chunks,{type});
+  cleanup();
+  if(blob.size<1000)return null;
+  return new File([blob],'video.'+(/mp4/.test(type)?'mp4':'webm'),{type:type.split(';')[0]});
+ }catch(e){cleanup();return null}
 }
 async function avBlob(f){let b=await squareJpeg(f,384);if(b.size>190000)b=await squareJpeg(f,256);return b}
 async function avPut(b){const u=await sb.storage.from('vyro-avatars').upload(me.id+'.jpg',b,{upsert:true,contentType:'image/jpeg',cacheControl:'3600'});if(u.error)throw u.error}
@@ -5540,13 +5575,24 @@ uploadSheet=function(pre){
  if(phs){el._u=URL.createObjectURL(phs[0]);T.innerHTML=`<img src="${el._u}" alt=""><span class="pbch">${phs.length} photo${phs.length>1?'s':''}</span>`;setInfo(phs.length+' photo'+(phs.length>1?'s':'')+(pre.audio?' · musique':'')+' · à faire défiler')}
  else if(file)showVid();else if(!real){T.innerHTML=`<div class="pbe">${I('image')}<span>Visuel test</span></div>`}
  T.onclick=()=>{if(!real||phs)return;$('#pbFile').click()};
- $('#pbFile').onchange=e=>{
+ let shrinking=false;const go0=$('#pbGo');
+ $('#pbFile').onchange=async e=>{
   const f=e.target.files[0];e.target.value='';if(!f)return;
   if(!String(f.type).startsWith('video/')){setInfo('Ce fichier n’est pas une vidéo.',1);return}
-  if(f.size>MAX_VIDEO){setInfo('Vidéo trop lourde ('+(f.size/1048576).toFixed(1)+' Mo). Maximum : 20 Mo.',1);return}
-  file=f;dur=0;showVid();
-  const t=document.createElement('video'),u=URL.createObjectURL(f);t.preload='metadata';
-  t.onloadedmetadata=()=>{dur=Math.round(t.duration)||0;setInfo((dur?dur+' s · ':'')+(f.size/1048576).toFixed(1)+' Mo');URL.revokeObjectURL(u)};
+  if(shrinking)return;
+  if(f.size>MAX_VIDEO*7){setInfo('Vidéo trop lourde ('+Math.round(f.size/1048576)+' Mo). Maximum : 140 Mo.',1);return}
+  const big=f.size>MAX_VIDEO;let use=f;
+  if(f.size>8000000){
+   shrinking=true;go0.disabled=true;
+   setInfo('Optimisation de la vidéo… 0 % (garde l’appli ouverte)');
+   let s=null;try{s=await shrinkVideo(f,p=>setInfo('Optimisation de la vidéo… '+Math.round(p*100)+' % (garde l’appli ouverte)'),big)}catch(e){}
+   shrinking=false;go0.disabled=false;
+   if(s&&(big||s.size<f.size*.9))use=s;
+   if(use.size>MAX_VIDEO){setInfo('Vidéo trop lourde ('+(f.size/1048576).toFixed(1)+' Mo). Maximum : 20 Mo'+(s?' même après optimisation.':'. Choisis une vidéo plus courte.'),1);return}
+  }
+  file=use;dur=0;showVid();
+  const t=document.createElement('video'),u=URL.createObjectURL(use);t.preload='metadata';
+  t.onloadedmetadata=()=>{dur=Math.round(t.duration)||0;setInfo((dur?dur+' s · ':'')+(use.size/1048576).toFixed(1)+' Mo'+(use!==f?' · optimisée':''));URL.revokeObjectURL(u)};
   t.onerror=()=>URL.revokeObjectURL(u);t.src=u;
  };
  const cnt=()=>{$('#pbN').textContent=cap.value.length+'/300'};cap.oninput=cnt;
