@@ -1244,10 +1244,10 @@ i.lk .ic{width:13px;height:13px}
      <div class="hbad"><button type="button" data-bd="chal" aria-label="Défi du jour"></button><button type="button" data-bd="mis" aria-label="Missions"></button><button type="button" data-bd="top" aria-label="Top créateurs"></button></div></div>
     <button type="button" class="hshop" id="hShop"><span class="hsi"></span>Boutique<span class="ico" data-i="chev"></span><i></i></button></div>
   </div>
-  <div class="stories" id="stories"></div>
   <div class="sbar" hidden><span class="ico" data-i="search"></span><input id="q" placeholder="Rechercher une conversation…" autocomplete="off"></div>
   <div class="chips" id="chips"></div>
   <div class="fbar" id="fbar"></div>
+  <div class="stories" id="stories"></div>
   <div class="clist" id="chatList"></div>
  </div>
  <div class="hdeco" id="hDeco" aria-hidden="true"></div>
@@ -1332,7 +1332,6 @@ i.lk .ic{width:13px;height:13px}
 <!-- VIDEOS -->
 <section class="screen" id="s-videos">
  <div class="vtop"><button class="ib" id="vBack" data-go="back" hidden aria-label="Retour" style="color:#fff"><span class="ico" data-i="back"></span></button><button class="vtab cur" data-v="fy">Pour toi</button><button class="vtab" data-v="ab">Abonnements</button><span class="sp"></span>
-  <button class="ib" data-go="cam" aria-label="Caméra" style="color:#fff"><span class="ico" data-i="camera"></span></button>
   <button class="ib" id="vSearch" aria-label="Rechercher" style="color:#fff"><span class="ico" data-i="search"></span></button></div>
  <button class="plus vplus upl" aria-label="Ajouter une vidéo" style="display:none" hidden><span class="ico" data-i="plus"></span></button>
  <div class="feed" id="feed"></div>
@@ -2620,6 +2619,15 @@ function sendVideo(file,dur,token,onProg){
  });
 }
 $$('.upl').forEach(b=>b.onclick=()=>{if(MEDIA_URL&&navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)openCam(true);else uploadSheet()});
+window.__pubChoose=function(){
+ const canCam=!!(MEDIA_URL&&navigator.mediaDevices&&navigator.mediaDevices.getUserMedia);
+ if(!canCam){uploadSheet();return}
+ openSheet('Publier une vidéo',`<button class="cta" id="pcCam" type="button">${I('camera')}Filmer avec la caméra</button>
+ <button class="cta alt" id="pcGal" type="button" style="margin-top:10px">${I('plus')}Choisir dans la galerie</button>
+ <p class="muted" style="font-size:13px;margin-top:12px">Vidéo de 20 Mo maximum (environ une minute).</p>`);
+ $('#pcCam').onclick=()=>{closeSheet();setTimeout(()=>openCam(true),260)};
+ $('#pcGal').onclick=()=>{closeSheet();setTimeout(()=>uploadSheet(),260)};
+};
 
 /* ---------- profil ---------- */
 const G={vid:[],like:[],fav:[]};
@@ -3797,10 +3805,9 @@ function storyOrder(){
 function renderStories(){
  const el=$('#stories');if(!el||!me)return;
  const order=storyOrder(),mine=order.find(g=>g.uid===me.id),others=order.filter(g=>g.uid!==me.id);
- const myAv=av({name:me.display_name||me.username,h:hue(me.username),uid:me.id,avatar:me.avatar_url},58);
+ const myAv=av({name:me.display_name||me.username,h:hue(me.username),uid:me.id,avatar:me.avatar_url},50);
  el.innerHTML=`<button class="st ${mine?(unseen(mine)?'':'seen'):'none'}" data-u="${me.id}"><span class="ring"><span class="avw">${myAv}<span class="pl" data-add>${I('plus')}</span></span></span><small>Ma story</small></button>`
-  +others.map(g=>`<button class="st ${unseen(g)?'':'seen'}" data-u="${g.uid}"><span class="ring">${av({name:g.name,h:hue(g.name),uid:g.uid,avatar:g.avatar},58)}</span><small>${esc(g.name)}</small></button>`).join('')
-  +(others.length?'':'<p class="sthint">Les stories de tes contacts et abonnements apparaîtront ici.</p>');
+  +others.map(g=>`<button class="st ${unseen(g)?'':'seen'}" data-u="${g.uid}"><span class="ring">${av({name:g.name,h:hue(g.name),uid:g.uid,avatar:g.avatar},50)}</span><small>${esc(g.name)}</small></button>`).join('');
 }
 $('#stories').onclick=e=>{
  const b=e.target.closest('.st');if(!b)return;
@@ -8854,7 +8861,6 @@ ${R('.avgz')}{animation:avrg 8s ease-in-out infinite}
  try{new MutationObserver(()=>moons()).observe(q$('#chatList'),{childList:true})}catch(e){}
 
  /* ---------- plus de stories ni d'avatars dessinés : vraies photos seulement ---------- */
- try{loadStories=async function(){};renderStories=function(){}}catch(e){}
  try{avStkHTML=function(){return '<span class="avgone">🙂</span>'}}catch(e){}
 
  /* ---------- CSS ---------- */
@@ -8895,7 +8901,16 @@ ${R('.avgz')}{animation:avrg 8s ease-in-out infinite}
 .hshop .hsi{width:30px;height:30px;border-radius:10px;display:grid;place-items:center;color:#c084fc;background:rgba(168,85,247,.25)}
 .hshop .ic{width:14px;height:14px}
 /* barre Amis / Salons */
-#stories{display:none!important}
+#chatScroll #stories{display:flex;gap:13px;align-items:flex-start;min-height:0;margin:-2px 0 6px;padding:2px 16px 8px;overflow-x:auto;scrollbar-width:none}
+#chatScroll #stories:empty{display:none}
+#chatScroll #stories .st{width:58px;gap:4px}
+#chatScroll #stories .st small{max-width:58px;font-size:11px;font-weight:600;color:var(--muted)}
+#chatScroll #stories .st .ring{padding:2.5px;animation:none;box-shadow:0 0 10px rgba(168,85,247,.35)}
+#chatScroll #stories .st.seen .ring{box-shadow:none}
+#chatScroll #stories .st .av{border-width:2.5px}
+#chatScroll #stories .st .pl{width:20px;height:20px;right:-2px;bottom:-2px}
+#chatScroll #stories .st .pl .ic{width:11px;height:11px}
+#chatScroll #stories .st.none .ring{box-shadow:none}
 .avgone{font-size:46px;line-height:1}
 .fbar{position:relative;gap:12px;height:66px;margin:60px 16px 12px;padding:0 14px;border-radius:26px;background:linear-gradient(180deg,rgba(34,14,70,.92),rgba(14,5,32,.94));border:1.5px solid rgba(168,85,247,.6);box-shadow:0 0 24px rgba(168,85,247,.42),inset 0 0 18px rgba(168,85,247,.12)}
 .fbar .fi{width:48px;height:48px;border-radius:16px;display:grid;place-items:center;color:#d8b4fe;background:rgba(168,85,247,.24)}
@@ -9005,6 +9020,7 @@ ${R('.avgz')}{animation:avrg 8s ease-in-out infinite}
  const pe=q$('#pEdit');if(pe)pe.onclick=()=>editProfile();
  const pn=q$('#pName');if(pn)pn.onclick=()=>editProfile();
  const bub=q$('#pBub');if(bub)bub.onclick=()=>editProfile();
+ try{const g=q$('#pBnBtn');if(g&&!q$('#pPub')){const b=g.cloneNode(false);b.id='pPub';b.setAttribute('aria-label','Publier une vidéo');b.classList.add('pbpub');b.innerHTML='<svg class="ic"><use href="#i-plus"></use></svg>';g.before(b);b.onclick=()=>window.__pubChoose&&window.__pubChoose()}}catch(e){}
 
  /* ---------- onglets du profil ---------- */
  let PT='main',ACT=null;
@@ -9024,10 +9040,10 @@ ${R('.avgz')}{animation:avrg 8s ease-in-out infinite}
    if(error)throw error;
    MYV=(data||[]).map(mapPost);
    const likes=MYV.reduce((n,v)=>n+(v.likes||0),0);
-   el.innerHTML=`<div class="myvh"><b>${MYV.length}</b> vidéo${MYV.length>1?'s':''} · <b>${fmt(likes)}</b> J’aime</div><div class="grid">${gridHTML(MYV,'Tu n’as pas encore publié de vidéo. Appuie sur Vidéos puis sur + pour en publier une.')}</div>`;
+   el.innerHTML=`<div class="myvh"><span><b>${MYV.length}</b> vidéo${MYV.length>1?'s':''} · <b>${fmt(likes)}</b> J’aime</span><button type="button" class="pubpill" data-pub>＋ Publier</button></div><div class="grid">${gridHTML(MYV,'Tu n’as pas encore publié de vidéo. Appuie sur « ＋ Publier » pour en ajouter une.')}</div>`;
   }catch(e){if(!MYV.length)el.innerHTML='<p class="empty">Impossible de charger tes vidéos. Vérifie ta connexion.</p>'}
  }
- const pvd=q$('#pdVid');if(pvd)pvd.onclick=e=>{const th=e.target.closest('.th');if(th&&MYV.length)openViewer(MYV,+th.dataset.i)};
+ const pvd=q$('#pdVid');if(pvd)pvd.onclick=e=>{if(e.target.closest('[data-pub]')){window.__pubChoose&&window.__pubChoose();return}const th=e.target.closest('.th');if(th&&MYV.length)openViewer(MYV,+th.dataset.i)};
  const tabs=q$('#pdTabs');if(tabs)tabs.onclick=e=>{const b=e.target.closest('[data-pt]');if(b)setTab(b.dataset.pt)};
 
  /* ---------- Principal ---------- */
@@ -9167,7 +9183,8 @@ ${R('.avgz')}{animation:avrg 8s ease-in-out infinite}
 .uacts2 .pedit{margin:0;flex:1;width:auto}
 .uacts2.one{margin-top:12px}
 .pdtabs{display:flex;margin:22px 16px 0;border-bottom:1.5px solid var(--line)}
-#pdVid .myvh{padding:14px 18px 4px;color:var(--muted);font-size:14px}#pdVid .myvh b{color:var(--text)}#pdVid .grid{padding:6px 8px 120px}
+#s-profile .pbn .pbshop.pbpub{right:64px;font-size:0}#s-profile #pPub{color:#1f2023}html:root[data-theme=dark] #s-profile #pPub{color:#fff}#s-profile .pbpub .ic{width:22px;height:22px}
+#pdVid .myvh{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 18px 4px;color:var(--muted);font-size:14px}.pubpill{flex:none;border:0;border-radius:999px;padding:8px 16px;font-weight:800;font-size:14px;color:#fff;background:linear-gradient(135deg,#7c3aed,#a855f7);box-shadow:0 4px 14px rgba(124,58,237,.38)}html:root[data-theme=dark] .pubpill{background:#2f6df6;box-shadow:none}#pdVid .myvh b{color:var(--text)}#pdVid .grid{padding:6px 8px 120px}
 .pdtabs button{flex:1;position:relative;background:none;border:0;padding:14px 4px;font-size:17px;font-weight:600;color:var(--muted)}
 .pdtabs button.cur{color:var(--text)}
 .pdtabs button.cur::after{content:"";position:absolute;left:12%;right:12%;bottom:-1.5px;height:3.5px;border-radius:3px;background:#c084fc;box-shadow:0 0 10px #a855f7}
@@ -10133,7 +10150,7 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
  const wp=document.createElement('div');wp.className='wp';wp.id='wp';wp.hidden=true;
  wp.innerHTML=`<div class="widle" id="wIdle" hidden><span>🎬</span><div class="wlt"><b>Aucune séance en cours</b><small>Lance une vidéo : tout le salon peut la regarder avec toi</small></div><button type="button" id="wIdB">Lancer</button></div>
   <div class="wlive" id="wLive" hidden><span>🎬</span><div class="wlt"><b>Séance en cours</b><small id="wLt"></small></div><button type="button" id="wLj">Rejoindre</button></div>
-  <div class="wbox" id="wBox" hidden><div class="wscr" id="wScr"><div id="wv"></div><div class="wfl" id="wFl"></div><button type="button" class="wskip" id="wSkip" hidden>⏩ Passer l’intro</button><div class="wnx" id="wNx" hidden><b></b><button type="button">Annuler</button></div><div class="wov" id="wOv" hidden><button type="button" id="wOvB">▶ Rejoindre la séance</button><small id="wOvT"></small></div></div>
+  <div class="wbox" id="wBox" hidden><div class="wscr" id="wScr"><div id="wv"></div><div class="wfl" id="wFl"></div><button type="button" class="wskip" id="wSkip" hidden>⏩ Passer l’intro</button><button type="button" class="wsk10" id="wB10" hidden>⏪ 10 s</button><button type="button" class="wsk10 r" id="wF10" hidden>10 s ⏩</button><i class="wbuf" id="wBuf"></i><div class="wnx" id="wNx" hidden><b></b><button type="button">Annuler</button></div><div class="wov" id="wOv" hidden><button type="button" id="wOvB">▶ Rejoindre la séance</button><small id="wOvT"></small></div></div>
   <div class="wbar"><div class="wti"><b id="wTi"></b><small id="wSb"></small></div><button type="button" id="wSync" title="Resynchroniser">${IC.sync}</button><button type="button" id="wChg">Changer</button><button type="button" id="wEnd">${IC.stop}<span>Terminer</span></button><button type="button" id="wMin" title="Réduire">▾</button></div>
   <div class="wrx" id="wRx"><button type="button" id="wRxT" class="rxt" aria-label="Réagir">${IC.smile}</button><div class="rxp">${['🔥','😂','😮','😭','👏','❤️'].map(e=>`<button type="button" data-rx="${e}">${e}</button>`).join('')}</div></div></div>
   <div class="wpost" id="wPost" hidden><div class="wpi"></div><div class="wpt"><span>▶</span><b>Choisis un épisode</b><small>La séance démarre pour tout le salon</small></div></div>
@@ -10815,7 +10832,26 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
   const mm=(W.media||[]).find(x=>x.url===W.pu);if(!mm||W.rp===mm.id)return;
   W.rp=mm.id;Promise.resolve(sb.rpc('vyro_playback_report',{p_media:mm.id})).then(()=>{},()=>{});
  }
- function skipPaint(p,t){const b=$('#wSkip');if(!b)return;const show=!!(p&&W.ad&&W.ad.kind==='v'&&canCtl()&&t>=5&&t<260);if(b.hidden===show)b.hidden=!show}
+ function skipPaint(p,t){const b=$('#wSkip');if(!b)return;const show=!!(p&&W.ad&&W.ad.kind==='v'&&canCtl()&&t>=5&&t<260);if(b.hidden===show)b.hidden=!show;
+  const sk=!!(W.ad&&canCtl()&&(p||t>0));['#wB10','#wF10'].forEach(q=>{const x=$(q);if(x&&x.hidden===sk)x.hidden=!sk})}
+ $('#wB10').onclick=()=>{const a=W.ad;if(a)a.seek(Math.max(0,a.time()-10))};
+ $('#wF10').onclick=()=>{const a=W.ad;if(a)a.seek(a.time()+10)};
+ /* écran toujours allumé pendant la lecture */
+ let WL=null,wlAt=0;
+ function wlSet(on){
+  try{
+   if(on&&!WL&&navigator.wakeLock&&!document.hidden&&Date.now()-wlAt>5000){wlAt=Date.now();navigator.wakeLock.request('screen').then(l=>{WL=l;l.addEventListener('release',()=>{if(WL===l)WL=null})}).catch(()=>{})}
+   else if(!on&&WL){const w=WL;WL=null;w.release().catch(()=>{})}
+  }catch(e){WL=null}
+ }
+ /* retour dans l'appli : on se recale sur la séance */
+ document.addEventListener('visibilitychange',()=>{
+  try{
+   if(document.hidden||!W.ad||!W.joined)return;
+   if(W.last&&!canCtl())setTimeout(()=>{try{applySt({p:W.last.p,t:W.last.t+(W.last.p?(Date.now()-W.last.at)/1000:0),hb:0})}catch(e){}},400);
+   else send('hello');
+  }catch(e){}
+ });
  $('#wSkip').onclick=()=>{const a=W.ad;if(!a||a.kind!=='v')return;a.seek(a.time()+85);toast('⏩ +85 s')};
  function autoNext(url){
   if(!canCtl()||W.url!==url)return;
@@ -10864,7 +10900,7 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
  function stopPlayer(){
   try{saveProg()}catch(e){}
   try{clearInterval(NXT);NXT=0;const nb=$('#wNx');if(nb)nb.hidden=true;const sk=$('#wSkip');if(sk)sk.hidden=true}catch(e){}
-  clearInterval(W.sv);W.sv=0;
+  clearInterval(W.sv);W.sv=0;clearTimeout(W.stl);W.rcv=0;wlSet(false);try{$('#wBuf').classList.remove('on')}catch(e){}
   clearInterval(W.poll);clearInterval(W.hb);W.poll=W.hb=0;
   try{if(W.ad&&W.ad.destroy)W.ad.destroy()}catch(e){}
   W.ad=null;const v=$('#wv');if(v)v.innerHTML='';$('#wOv').hidden=true;
@@ -10903,7 +10939,21 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
    });
   }else{
    const v=document.createElement('video');v.playsInline=true;v.setAttribute('playsinline','');v.setAttribute('webkit-playsinline','');v.controls=true;v.preload='auto';v.src=url;
-   v.onerror=()=>{fail('Lien non lisible. Utilise un lien YouTube ou un fichier vidéo direct (.mp4, .webm).');try{reportPlay(v)}catch(e){}};
+   const bufEl=$('#wBuf');W.rcv=0;
+   const recover=()=>{
+    if(!W.ad||W.ad.v!==v)return false;
+    if(Date.now()-(W.rcvAt||0)>30000)W.rcv=0;
+    if(W.rcv>=3)return false;
+    W.rcv++;W.rcvAt=Date.now();
+    const t=v.currentTime||W.lastT||0,wasP=!v.paused||!!(W.last&&W.last.p),src=v.src;
+    W.sup=Date.now()+6000;toast('Connexion instable, reprise…');
+    v.src=src;try{v.load()}catch(e){}
+    v.addEventListener('loadedmetadata',()=>{try{if(t>1)v.currentTime=t}catch(e){}if(wasP)v.play().catch(()=>{})},{once:true});
+    return true;
+   };
+   v.onerror=()=>{if(recover())return;fail('Lien non lisible. Utilise un lien YouTube ou un fichier vidéo direct (.mp4, .webm).');try{reportPlay(v)}catch(e){}};
+   ['waiting','stalled'].forEach(ev=>v.addEventListener(ev,()=>{if(v.paused)return;if(bufEl)bufEl.classList.add('on');clearTimeout(W.stl);W.stl=setTimeout(()=>{if(W.ad&&W.ad.v===v&&!v.paused&&v.readyState<3)recover()},14000)}));
+   ['playing','canplay','pause','ended','seeked'].forEach(ev=>v.addEventListener(ev,()=>{if(ev==='playing'||ev==='canplay'||v.paused){if(bufEl)bufEl.classList.remove('on');if(ev==='playing')clearTimeout(W.stl)}}));
    box.appendChild(v);
    const mm=(W.media||[]).find(x=>x.url===url);if(mm)W.pm=mm.id;
    v.addEventListener('ended',()=>{try{const mm=(W.media||[]).find(x=>x.id===W.pm)||(W.media||[]).find(x=>x.url===W.pu);if(mm&&window.VXP)VXP.add('done',1,String(mm.id))}catch(e){}try{autoNext(url)}catch(e){}});
@@ -10927,6 +10977,7 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
   const a=W.ad;if(!a)return;
   const p=a.playing(),t=a.time();
   try{skipPaint(p,t)}catch(e){}
+  try{wlSet(p)}catch(e){}
   if(Date.now()<W.sup){W.lastP=p;W.lastT=t;return}
   const jump=Math.abs(t-(W.lastT+(W.lastP?.5:0)))>1.4;
   if(p!==W.lastP||jump){
@@ -12268,6 +12319,10 @@ html:root #s-chat #chatList .chat.otk .otx b i{color:#fff!important;background:r
 #wScr{position:relative}
 .wskip{position:absolute;right:10px;bottom:54px;z-index:6;border:0;border-radius:18px;padding:8px 13px;font-size:13px;font-weight:700;color:#fff;background:rgba(15,10,30,.78);backdrop-filter:blur(4px)}
 .wskip[hidden],.wnx[hidden]{display:none!important}
+.wsk10{position:absolute;left:10px;bottom:54px;z-index:6;border:0;border-radius:18px;padding:8px 12px;font-size:13px;font-weight:700;color:#fff;background:rgba(15,10,30,.62);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.wsk10.r{left:auto;right:auto;left:112px}.wsk10[hidden]{display:none!important}
+.wbuf{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;border:4px solid rgba(255,255,255,.25);border-top-color:#fff;opacity:0;pointer-events:none;z-index:5;transition:opacity .2s}
+.wbuf.on{opacity:1;animation:vbspin .8s linear infinite}
 .wnx{position:absolute;left:10px;right:10px;bottom:54px;z-index:7;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:14px;color:#fff;background:rgba(15,10,30,.88)}
 .wnx b{font-size:13px}.wnx button{border:0;border-radius:12px;padding:7px 12px;font-weight:700;font-size:13px;background:#8b5cf6;color:#fff}
 .wrate{display:flex;align-items:center;gap:10px;padding:6px 12px;background:#120a24;color:#fff}
