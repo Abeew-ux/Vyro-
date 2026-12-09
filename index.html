@@ -12,6 +12,16 @@
  if(iw>0&&iw<w)w=iw;
  var touch=matchMedia('(pointer:coarse)').matches||('ontouchstart' in window)||navigator.maxTouchPoints>0;
  if(w<=600&&touch)document.querySelector('meta[name=viewport]').setAttribute('content','width='+Math.round(w/z)+',viewport-fit=cover,user-scalable=no');
+ /* repli : si l'appli (WebView/APK) ignore le viewport élargi, on réduit avec zoom CSS pour obtenir la même taille partout */
+ var zst=document.createElement('style');zst.id='vzoom';document.head.appendChild(zst);
+ var zfix=function(){try{
+  var w2=Math.min(screen.width,screen.height),iw2=Math.min(window.innerWidth||w2,window.innerHeight||w2);
+  if(iw2>0&&iw2<w2)w2=iw2;
+  var landscape=window.innerWidth>window.innerHeight;
+  var need=touch&&!landscape&&w2<=600&&window.innerWidth<w2*1.05;
+  zst.textContent=need?'html{zoom:'+z+'}#app{height:calc(100dvh/'+z+')!important}#fxO{height:calc(100vh/'+z+')!important}':'';
+ }catch(e){}};
+ zfix();setTimeout(zfix,300);setTimeout(zfix,1200);addEventListener('resize',zfix);addEventListener('orientationchange',zfix);
 }catch(e){}})();
 </script>
 <meta name="theme-color" content="#07030f">
@@ -1389,7 +1399,7 @@ i.lk .ic{width:13px;height:13px}
   </div>
   <div class="card" style="margin-top:14px">
    <div class="row" data-go="logout"><span class="ri" data-i="back"></span><div class="rt"><b>Se déconnecter</b></div></div>
-   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 123</p>
+   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 124</p>
   </div>
  </div>
 </section>
@@ -12559,7 +12569,10 @@ html:root[data-theme=dark] #s-thread .thead{background:rgba(0,0,0,.55)!important
 #nav #navPlus:active .npl{transform:scale(.92)}
 #s-chat #chatList .chat .pmoon,#s-chat #chatList .chat .pdot,.urow .pmoon,.urow .pdot{z-index:12!important;right:-3px!important;bottom:-3px!important}
 #s-chat #chatList .chat .av{overflow:visible!important}
-#s-chat:not(.rmsal) .hhero{height:calc(env(safe-area-inset-top) + 332px)!important}
+#s-chat:not(.rmsal) .hhero{height:calc(env(safe-area-inset-top) + 288px)!important}
+#s-chat:not(.rmsal) .hbtop{padding-top:calc(env(safe-area-inset-top) + 0px)!important}
+#s-chat:not(.rmsal) #hLogo img{width:118px!important}
+#s-chat:not(.rmsal) .hprof{padding-top:6px!important}
 #s-chat.rmsal #stories,#s-chat.rmsal #otkPin{display:none!important}
 #otkPin{flex:none;padding:6px 16px 0}#otkPin:empty{display:none}
 #chatScroll #stories.empty{display:none!important}
