@@ -4,11 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <script>
-/* taille de l'affichage : « Moyen » (0.9) par défaut, façon WhatsApp. On élargit la largeur de mise en page : tout rapetisse proprement. */
+/* taille de l'affichage : « Moyen » (0.9) façon WhatsApp, identique sur tous les téléphones (largeur de mise en page = largeur réelle / 0,9). */
 (function(){try{
  var z=.9;
  var w=Math.min(screen.width,screen.height);
- if(w<=600&&matchMedia('(pointer:coarse)').matches)document.querySelector('meta[name=viewport]').setAttribute('content','width='+Math.round(w/z)+',viewport-fit=cover,user-scalable=no');
+ var iw=Math.min(window.innerWidth||w,window.innerHeight||w);
+ if(iw>0&&iw<w)w=iw;
+ var touch=matchMedia('(pointer:coarse)').matches||('ontouchstart' in window)||navigator.maxTouchPoints>0;
+ if(w<=600&&touch)document.querySelector('meta[name=viewport]').setAttribute('content','width='+Math.round(w/z)+',viewport-fit=cover,user-scalable=no');
 }catch(e){}})();
 </script>
 <meta name="theme-color" content="#07030f">
@@ -1386,7 +1389,7 @@ i.lk .ic{width:13px;height:13px}
   </div>
   <div class="card" style="margin-top:14px">
    <div class="row" data-go="logout"><span class="ri" data-i="back"></span><div class="rt"><b>Se déconnecter</b></div></div>
-   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 122</p>
+   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 123</p>
   </div>
  </div>
 </section>
@@ -3845,15 +3848,23 @@ function renderStories(){
  const el=$('#stories');if(!el||!me)return;
  const order=storyOrder(),mine=order.find(g=>g.uid===me.id),others=order.filter(g=>g.uid!==me.id);
  const myAv=av({name:me.display_name||me.username,h:hue(me.username),uid:me.id,avatar:me.avatar_url},44);
- el.innerHTML=`<button class="st ${mine?(unseen(mine)?'':'seen'):'none'}" data-u="${me.id}"><span class="ring"><span class="avw">${myAv}<span class="pl" data-add>${I('plus')}</span></span></span><small>Ma story</small></button>`
-  +others.map(g=>`<button class="st ${unseen(g)?'':'seen'}" data-u="${g.uid}"><span class="ring">${av({name:g.name,h:hue(g.name),uid:g.uid,avatar:g.avatar},44)}</span><small>${esc(g.name)}</small></button>`).join('');
+ el.innerHTML=others.map(g=>`<button class="st ${unseen(g)?'':'seen'}" data-u="${g.uid}"><span class="ring">${av({name:g.name,h:hue(g.name),uid:g.uid,avatar:g.avatar},44)}</span><small>${esc(g.name)}</small></button>`).join('');
+ el.classList.toggle('empty',!others.length);
+ const hw=$('#hpw');
+ if(hw){
+  hw.classList.toggle('hs-new',!!(mine&&unseen(mine)));hw.classList.toggle('hs-seen',!!(mine&&!unseen(mine)));
+  if(!hw.querySelector('.hpl'))hw.insertAdjacentHTML('beforeend',`<span class="hpl" data-add>${I('plus')}</span>`);
+ }
 }
 $('#stories').onclick=e=>{
  const b=e.target.closest('.st');if(!b)return;
- const mine=b.dataset.u===me.id;
- if(mine&&(e.target.closest('[data-add]')||!stories.some(g=>g.uid===me.id)))addStory();
- else openStories(b.dataset.u);
+ openStories(b.dataset.u);
 };
+$('#hpw').addEventListener('click',e=>{
+ if(!me)return;
+ if(e.target.closest('[data-add]')||!stories.some(g=>g.uid===me.id))addStory();
+ else openStories(me.id);
+});
 setInterval(()=>{if(curScreen==='chat'&&me)loadStories()},90000);
 
 /* visionneuse */
@@ -12551,6 +12562,12 @@ html:root[data-theme=dark] #s-thread .thead{background:rgba(0,0,0,.55)!important
 #s-chat:not(.rmsal) .hhero{height:calc(env(safe-area-inset-top) + 332px)!important}
 #s-chat.rmsal #stories,#s-chat.rmsal #otkPin{display:none!important}
 #otkPin{flex:none;padding:6px 16px 0}#otkPin:empty{display:none}
+#chatScroll #stories.empty{display:none!important}
+#hpw{cursor:pointer;-webkit-tap-highlight-color:transparent}
+#hpw .hpl{position:absolute;z-index:4;left:0;bottom:4px;width:24px;height:24px;border-radius:50%;background:linear-gradient(135deg,#f472b6,#a855f7);color:#fff;display:grid;place-items:center;border:3px solid #0b0418;box-shadow:0 0 10px rgba(168,85,247,.7)}
+#hpw .hpl .ic{width:12px;height:12px}
+#hpw.hs-new .pav{border-color:#f472b6!important;box-shadow:0 0 0 3px rgba(244,114,182,.35),0 0 24px rgba(244,114,182,.85)!important}
+#hpw.hs-seen .pav{border-color:#9ca3af!important;box-shadow:0 0 0 3px rgba(156,163,175,.25)!important}
 </style>
 </body>
 </html>
