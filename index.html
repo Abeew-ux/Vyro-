@@ -4,24 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <script>
-/* taille de l'affichage : « Moyen » (0.9) façon WhatsApp, identique sur tous les téléphones (largeur de mise en page = largeur réelle / 0,9). */
+/* taille de l'affichage : « Moyen » (0.9) façon WhatsApp, identique sur tous les téléphones, par zoom CSS (ne dépend plus du viewport du WebView). */
 (function(){try{
  var z=.9;
  var w=Math.min(screen.width,screen.height);
- var iw=Math.min(window.innerWidth||w,window.innerHeight||w);
- if(iw>0&&iw<w)w=iw;
  var touch=matchMedia('(pointer:coarse)').matches||('ontouchstart' in window)||navigator.maxTouchPoints>0;
- if(w<=600&&touch)document.querySelector('meta[name=viewport]').setAttribute('content','width='+Math.round(w/z)+',viewport-fit=cover,user-scalable=no');
- /* repli : si l'appli (WebView/APK) ignore le viewport élargi, on réduit avec zoom CSS pour obtenir la même taille partout */
- var zst=document.createElement('style');zst.id='vzoom';document.head.appendChild(zst);
- var zfix=function(){try{
-  var w2=Math.min(screen.width,screen.height),iw2=Math.min(window.innerWidth||w2,window.innerHeight||w2);
-  if(iw2>0&&iw2<w2)w2=iw2;
-  var landscape=window.innerWidth>window.innerHeight;
-  var need=touch&&!landscape&&w2<=600&&window.innerWidth<w2*1.05;
-  zst.textContent=need?'html{zoom:'+z+'}#app{height:calc(100dvh/'+z+')!important}#fxO{height:calc(100vh/'+z+')!important}':'';
- }catch(e){}};
- zfix();setTimeout(zfix,300);setTimeout(zfix,1200);addEventListener('resize',zfix);addEventListener('orientationchange',zfix);
+ var on=false;
+ if(w<=600&&touch){
+  var zst=document.createElement('style');zst.id='vzoom';
+  zst.textContent='html{zoom:'+z+'}#app{height:calc(100dvh/'+z+')!important}#fxO{height:calc(100vh/'+z+')!important}';
+  document.head.appendChild(zst);on=true;
+ }
+ window.__zdiag=function(){return 'L'+innerWidth+' S'+screen.width+' d'+(Math.round((devicePixelRatio||1)*10)/10)+' z'+(on?z:'0')};
+ setTimeout(function(){var e=document.getElementById('appV');if(e&&e.textContent.indexOf(' · L')<0)e.textContent+=' · '+window.__zdiag()},1500);
 }catch(e){}})();
 </script>
 <meta name="theme-color" content="#07030f">
@@ -1253,7 +1248,7 @@ i.lk .ic{width:13px;height:13px}
     <button class="ib" data-go="cam" aria-label="Caméra" style="display:none" hidden><span class="ico" data-i="camera"></span></button>
     <button class="plus" id="bNew" aria-label="Nouvelle conversation" style="display:none" hidden><span class="ico" data-i="plus"></span></button></div>
    <div class="hprof" id="hProf"><div class="hpw" id="hpw"><i class="hcrown" id="hCrown"></i><div class="pav"><span data-ini></span></div></div>
-    <div class="hpi"><button type="button" class="hpn" id="hpName"><span data-name></span><span class="ico" data-i="chev"></span></button><div class="muted" data-handle></div>
+    <div class="hpi"><button type="button" class="hpn" id="hpName"><span data-name></span><span class="ico" data-i="chev"></span></button><div class="muted" data-handle></div><button type="button" class="hst" id="hSt"><i>+</i><span id="hStT"></span></button>
      <div class="hbad"><button type="button" data-bd="chal" aria-label="Défi du jour"></button><button type="button" data-bd="mis" aria-label="Missions"></button><button type="button" data-bd="top" aria-label="Top créateurs"></button></div></div>
     <button type="button" class="hshop" id="hShop"><span class="hsi"></span>Boutique<span class="ico" data-i="chev"></span><i></i></button></div>
    <div class="stories" id="stories"></div>
@@ -1399,7 +1394,7 @@ i.lk .ic{width:13px;height:13px}
   </div>
   <div class="card" style="margin-top:14px">
    <div class="row" data-go="logout"><span class="ri" data-i="back"></span><div class="rt"><b>Se déconnecter</b></div></div>
-   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 125</p>
+   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 127</p>
   </div>
  </div>
 </section>
@@ -3863,8 +3858,8 @@ function renderStories(){
  const hw=$('#hpw');
  if(hw){
   hw.classList.toggle('hs-new',!!(mine&&unseen(mine)));hw.classList.toggle('hs-seen',!!(mine&&!unseen(mine)));
-  if(!hw.querySelector('.hpl'))hw.insertAdjacentHTML('beforeend',`<span class="hpl" data-add>${I('plus')}</span>`);
  }
+ try{window.__drawHSt&&window.__drawHSt()}catch(e){}
 }
 $('#stories').onclick=e=>{
  const b=e.target.closest('.st');if(!b)return;
@@ -3872,7 +3867,7 @@ $('#stories').onclick=e=>{
 };
 $('#hpw').addEventListener('click',e=>{
  if(!me)return;
- if(e.target.closest('[data-add]')||!stories.some(g=>g.uid===me.id))addStory();
+ if(!stories.some(g=>g.uid===me.id))addStory();
  else openStories(me.id);
 });
 setInterval(()=>{if(curScreen==='chat'&&me)loadStories()},90000);
@@ -8924,6 +8919,7 @@ ${R('.avgz')}{animation:avrg 8s ease-in-out infinite}
   if(f&&!f.querySelector('.fmascot'))f.insertAdjacentHTML('beforeend',`<div class="fmascot">${BEE}</div>`);
   const w=q$('#hpw'),on=typeof PLUS!=='undefined'&&PLUS.active;
   if(w)w.classList.toggle('plus',!!on);
+  try{window.__drawHSt&&window.__drawHSt()}catch(e){}
  }
  const _rc=renderChats;
  renderChats=function(){const r=_rc.apply(this,arguments);try{decorate()}catch(e){}return r};
@@ -9103,6 +9099,7 @@ ${R('.avgz')}{animation:avrg 8s ease-in-out infinite}
  const pe=q$('#pEdit');if(pe)pe.onclick=()=>editProfile();
  const pn=q$('#pName');if(pn)pn.onclick=()=>editProfile();
  const bub=q$('#pBub');if(bub)bub.onclick=()=>editProfile();
+ const hst=q$('#hSt');if(hst)hst.onclick=e=>{if(e.target.closest('[data-add]')||!stories.some(g=>g.uid===me.id))addStory();else openStories(me.id)};
  try{const g=q$('#pBnBtn');if(g&&!q$('#pPub')){const b=g.cloneNode(false);b.id='pPub';b.setAttribute('aria-label','Publier une vidéo');b.classList.add('pbpub');b.innerHTML='<svg class="ic"><use href="#i-plus"></use></svg>';g.before(b);b.onclick=()=>window.__pubChoose&&window.__pubChoose()}}catch(e){}
 
  /* ---------- onglets du profil ---------- */
@@ -9119,7 +9116,9 @@ ${R('.avgz')}{animation:avrg 8s ease-in-out infinite}
   const el=q$('#pdVid');if(!el||!me)return;
   if(!MYV.length)el.innerHTML='<p class="empty">Chargement…</p>';
   try{
-   const {data,error}=await TO(sb.from('vyro_videos').select(VCOLS).is('page_of',null).eq('user_id',me.id).order('created_at',{ascending:false}).limit(60));
+   const rs=await TO(sb.from('vyro_videos').select(VCOLS).is('page_of',null).eq('user_id',me.id).order('created_at',{ascending:false}).limit(60),12000);
+   if(!rs)throw new Error('timeout');
+   const {data,error}=rs;
    if(error)throw error;
    MYV=(data||[]).map(mapPost);
    const likes=MYV.reduce((n,v)=>n+(v.likes||0),0);
@@ -9171,12 +9170,20 @@ ${R('.avgz')}{animation:avrg 8s ease-in-out infinite}
  const pbn=q$('#pdBn');if(pbn)pbn.onclick=async e=>{const b=e.target.closest('[data-b]');if(!b||!window.BNX)return;if(await window.BNX.equip(b.dataset.b))drawBn()};
 
  /* ---------- en-tête du profil ---------- */
+ window.__drawHSt=function(){
+  const t=q$('#hStT'),b=q$('#hSt');if(!t||!b||!me)return;
+  const mine=(typeof stories!=='undefined')&&stories.some(g=>g.uid===me.id);
+  t.textContent=mine?'Mon statut':'Ajouter un statut';b.classList.toggle('ph',!mine);b.classList.toggle('has',!!mine);
+  if(mine&&!b.querySelector('u'))b.insertAdjacentHTML('beforeend','<u data-add>+</u>');
+  if(!mine){const u=b.querySelector('u');if(u)u.remove()}
+ };
  function drawHead(){
   if(!me)return;
   const bio=(me.bio||'').split('\n')[0].trim();
   const t=q$('#pBubT'),i=q$('#pBubI');
   if(t){t.textContent=bio||'Ajouter un statut';t.classList.toggle('ph',!bio)}
   if(i)i.style.display=bio?'none':'grid';
+  try{window.__drawHSt()}catch(e){}
   const on=typeof PLUS!=='undefined'&&PLUS.active;
   const w=q$('#pdav');if(w)w.classList.toggle('plus',!!on);
   const cr=q$('#pCrown');if(cr&&!cr.innerHTML)cr.innerHTML='<svg viewBox="0 0 64 40"><path d="M6 35L2 10L18 22L32 4L46 22L62 10L58 35Z" fill="#fbbf24" stroke="#92400e" stroke-width="2.200" stroke-linejoin="round"/><circle cx="2" cy="9" r="3.600" fill="#fde68a"/><circle cx="32" cy="3.500" r="3.600" fill="#fde68a"/><circle cx="62" cy="9" r="3.600" fill="#fde68a"/></svg>';
@@ -12570,12 +12577,22 @@ html:root[data-theme=dark] #s-thread .thead{background:rgba(0,0,0,.55)!important
 #nav #navPlus:active .npl{transform:scale(.92)}
 #s-chat #chatList .chat .pmoon,#s-chat #chatList .chat .pdot,.urow .pmoon,.urow .pdot{z-index:12!important;right:-3px!important;bottom:-3px!important}
 #s-chat #chatList .chat .av{overflow:visible!important}
-#s-chat:not(.rmsal) .hhero{height:calc(env(safe-area-inset-top) + 288px)!important}
+#s-chat:not(.rmsal) .hhero{height:calc(env(safe-area-inset-top) + 304px)!important}
 #s-chat:not(.rmsal) .hbtop{padding-top:calc(env(safe-area-inset-top) + 0px)!important}
 #s-chat:not(.rmsal) #hLogo img{width:118px!important}
 #s-chat:not(.rmsal) .hprof{padding-top:6px!important}
 #s-chat.rmsal #stories,#s-chat.rmsal #otkPin{display:none!important}
 #otkPin{flex:none;padding:6px 16px 0}#otkPin:empty{display:none}
+#pBub{display:none!important}
+#hSt{display:inline-flex;align-items:center;gap:5px;max-width:190px;margin:3px 0 0;padding:2px 10px 2px 6px;border-radius:12px;border:1px solid rgba(255,255,255,.28);background:rgba(255,255,255,.14);color:#fff;font:600 11.5px var(--fb,inherit);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);text-align:left}
+#hSt i{font-style:normal;display:grid;place-items:center;width:15px;height:15px;border-radius:50%;background:#fff;color:#0b0418;font-size:12px;line-height:1;font-weight:800;flex:none}
+#hSt.ph i{display:grid}#hSt:not(.ph) i{display:none}
+#hSt span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+#hSt:not(.ph){padding-left:10px}
+#hSt.ph span{opacity:.85}
+#hpw .hpl{display:none!important}
+#hSt.has{padding-left:10px;padding-right:4px}
+#hSt u{text-decoration:none;display:grid;place-items:center;width:17px;height:17px;border-radius:50%;background:linear-gradient(135deg,#f472b6,#a855f7);color:#fff;font-size:13px;font-weight:800;margin-left:4px}
 #chatScroll #stories.empty{display:none!important}
 #hpw{cursor:pointer;-webkit-tap-highlight-color:transparent}
 #hpw .hpl{position:absolute;z-index:4;left:0;bottom:4px;width:24px;height:24px;border-radius:50%;background:linear-gradient(135deg,#f472b6,#a855f7);color:#fff;display:grid;place-items:center;border:3px solid #0b0418;box-shadow:0 0 10px rgba(168,85,247,.7)}
