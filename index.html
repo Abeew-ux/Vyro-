@@ -6,8 +6,12 @@
 <script>
 /* taille de l'affichage : « Moyen » (0.9) façon WhatsApp, identique sur tous les téléphones, par zoom CSS (ne dépend plus du viewport du WebView). */
 (function(){try{
- var z=.9;
+ /* largeur de référence de la mise en page = 457 px (rendu de la maquette validée) : zoom = largeur réelle du téléphone / 457,
+    donc même proportions sur tous les téléphones, même avec « taille d'affichage » agrandie. */
  var w=Math.min(screen.width,screen.height);
+ if(window.innerWidth>0&&window.innerWidth<w)w=window.innerWidth;
+ var z=Math.max(.6,Math.min(1,w/457));
+ z=Math.round(z*1000)/1000;
  var touch=matchMedia('(pointer:coarse)').matches||('ontouchstart' in window)||navigator.maxTouchPoints>0;
  var on=false;
  if(w<=600&&touch){
@@ -1394,7 +1398,7 @@ i.lk .ic{width:13px;height:13px}
   </div>
   <div class="card" style="margin-top:14px">
    <div class="row" data-go="logout"><span class="ri" data-i="back"></span><div class="rt"><b>Se déconnecter</b></div></div>
-   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 127</p>
+   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 128</p>
   </div>
  </div>
 </section>
