@@ -1243,11 +1243,12 @@ i.lk .ic{width:13px;height:13px}
     <div class="hpi"><button type="button" class="hpn" id="hpName"><span data-name></span><span class="ico" data-i="chev"></span></button><div class="muted" data-handle></div>
      <div class="hbad"><button type="button" data-bd="chal" aria-label="Défi du jour"></button><button type="button" data-bd="mis" aria-label="Missions"></button><button type="button" data-bd="top" aria-label="Top créateurs"></button></div></div>
     <button type="button" class="hshop" id="hShop"><span class="hsi"></span>Boutique<span class="ico" data-i="chev"></span><i></i></button></div>
+   <div class="stories" id="stories"></div>
   </div>
   <div class="sbar" hidden><span class="ico" data-i="search"></span><input id="q" placeholder="Rechercher une conversation…" autocomplete="off"></div>
   <div class="chips" id="chips"></div>
   <div class="fbar" id="fbar"></div>
-  <div class="stories" id="stories"></div>
+  <div id="otkPin"></div>
   <div class="clist" id="chatList"></div>
  </div>
  <div class="hdeco" id="hDeco" aria-hidden="true"></div>
@@ -1385,7 +1386,7 @@ i.lk .ic{width:13px;height:13px}
   </div>
   <div class="card" style="margin-top:14px">
    <div class="row" data-go="logout"><span class="ri" data-i="back"></span><div class="rt"><b>Se déconnecter</b></div></div>
-   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 121</p>
+   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 122</p>
   </div>
  </div>
 </section>
@@ -3843,9 +3844,9 @@ function storyOrder(){
 function renderStories(){
  const el=$('#stories');if(!el||!me)return;
  const order=storyOrder(),mine=order.find(g=>g.uid===me.id),others=order.filter(g=>g.uid!==me.id);
- const myAv=av({name:me.display_name||me.username,h:hue(me.username),uid:me.id,avatar:me.avatar_url},50);
+ const myAv=av({name:me.display_name||me.username,h:hue(me.username),uid:me.id,avatar:me.avatar_url},44);
  el.innerHTML=`<button class="st ${mine?(unseen(mine)?'':'seen'):'none'}" data-u="${me.id}"><span class="ring"><span class="avw">${myAv}<span class="pl" data-add>${I('plus')}</span></span></span><small>Ma story</small></button>`
-  +others.map(g=>`<button class="st ${unseen(g)?'':'seen'}" data-u="${g.uid}"><span class="ring">${av({name:g.name,h:hue(g.name),uid:g.uid,avatar:g.avatar},50)}</span><small>${esc(g.name)}</small></button>`).join('');
+  +others.map(g=>`<button class="st ${unseen(g)?'':'seen'}" data-u="${g.uid}"><span class="ring">${av({name:g.name,h:hue(g.name),uid:g.uid,avatar:g.avatar},44)}</span><small>${esc(g.name)}</small></button>`).join('');
 }
 $('#stories').onclick=e=>{
  const b=e.target.closest('.st');if(!b)return;
@@ -8962,10 +8963,10 @@ ${R('.avgz')}{animation:avrg 8s ease-in-out infinite}
 .hshop .hsi{width:30px;height:30px;border-radius:10px;display:grid;place-items:center;color:#c084fc;background:rgba(168,85,247,.25)}
 .hshop .ic{width:14px;height:14px}
 /* barre Amis / Salons */
-#chatScroll #stories{display:flex;gap:13px;align-items:flex-start;min-height:0;margin:-2px 0 6px;padding:2px 16px 8px;overflow-x:auto;scrollbar-width:none}
+#chatScroll #stories{position:absolute;left:0;right:0;bottom:46px;z-index:4;display:flex;gap:12px;align-items:flex-start;min-height:0;margin:0;padding:0 16px;overflow-x:auto;scrollbar-width:none}
 #chatScroll #stories:empty{display:none}
-#chatScroll #stories .st{width:58px;gap:4px}
-#chatScroll #stories .st small{max-width:58px;font-size:11px;font-weight:600;color:var(--muted)}
+#chatScroll #stories .st{width:52px;gap:3px}
+#chatScroll #stories .st small{max-width:56px;font-size:11px;font-weight:700;color:#fff!important;text-shadow:0 1px 4px rgba(0,0,0,.9),0 0 8px rgba(0,0,0,.6)}
 #chatScroll #stories .st .ring{padding:2.5px;animation:none;box-shadow:0 0 10px rgba(168,85,247,.35)}
 #chatScroll #stories .st.seen .ring{box-shadow:none}
 #chatScroll #stories .st .av{border-width:2.5px}
@@ -10073,11 +10074,12 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
 
  /* ---- Chat : le salon général « Otaku Niger » épinglé tout en haut, sous la barre Amis ---- */
  function pinOtaku(){
-  const L=$('#chatList');if(!L||filter==='group'||q)return;
+  const L=$('#chatList'),P=$('#otkPin');if(!L||!P)return;
+  if(filter==='group'||q){P.innerHTML='';return}
   L.querySelectorAll(':scope>.otk').forEach(x=>x.remove());
   rmSeed();
   const r=RM.list.find(x=>x.category==='general'&&x.official)||RM.list.find(x=>x.category==='general');
-  if(!r){if(!pinOtaku.busy){pinOtaku.busy=1;loadRooms(false).then(()=>{pinOtaku.busy=0;if(curScreen==='chat'&&filter!=='group'&&!L.querySelector(':scope>.otk')&&RM.list.some(x=>x.category==='general'))pinOtaku()},()=>{pinOtaku.busy=0})}return}
+  if(!r){if(!pinOtaku.busy){pinOtaku.busy=1;loadRooms(false).then(()=>{pinOtaku.busy=0;if(curScreen==='chat'&&filter!=='group'&&!P.querySelector('.otk')&&RM.list.some(x=>x.category==='general'))pinOtaku()},()=>{pinOtaku.busy=0})}return}
   RM.pinSig=[r.banner_url,r.avatar_url,r.name,r.emoji,r.descr].join('|');
   const c=(chats||[]).find(x=>x.id===r.id);
   if(!c)return;
@@ -10086,8 +10088,9 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
   const bn=okImg(r.banner_url)?`<div class="otb">${imgTag(r.banner_url)}</div>`:'';
   const ic=okImg(r.avatar_url)?imgTag(r.avatar_url):`<span>${esc(r.emoji||'🍥')}</span>`;
   const un=c.unread>0?`<span class="otu">${c.unread>99?'99+':c.unread}</span>`:'';
-  L.insertAdjacentHTML('afterbegin',`<div class="chat otk${bn?' hasimg':''}" data-id="${esc(r.id)}">${bn}<span class="ota">${ic}</span><div class="otx"><b>${esc(r.name)}<i>Salon général</i></b><small>${esc(last)}</small></div><div class="otm"><time>${c.at?tfmt(c.at):''}</time>${un}</div></div>`);
+  P.innerHTML=`<div class="chat otk${bn?' hasimg':''}" data-id="${esc(r.id)}">${bn}<span class="ota">${ic}</span><div class="otx"><b>${esc(r.name)}<i>Salon général</i></b><small>${esc(last)}</small></div><div class="otm"><time>${c.at?tfmt(c.at):''}</time>${un}</div></div>`;
  }
+ $('#otkPin').addEventListener('click',e=>{const r=e.target.closest('.otk');if(r)openThread(r.dataset.id)});
  /* ---------------- annonces de l'admin (accueil) ---------------- */
  const ANN={list:[],ts:0};
  const annSeen=()=>{try{return new Set(JSON.parse(localStorage.getItem('vyro_ann_seen')||'[]'))}catch(e){return new Set()}};
@@ -11642,10 +11645,10 @@ html[data-forced="1"] #chatList .chat .r1 b,html[data-forced="1"] #chatList .cha
 #svTop{display:none;padding:calc(env(safe-area-inset-top) + 10px) 14px 6px}
 #s-chat.rmsal #svTop{display:block}
 #s-chat.rmsal #fab,#s-chat.rmsal .wchat{display:none!important}
-#s-chat #chatList .chat.otk{position:relative;display:flex!important;align-items:center;gap:13px;height:108px!important;min-height:108px!important;margin:2px 0 14px!important;padding:0 16px!important;border-radius:24px!important;overflow:hidden;cursor:pointer;color:#fff;border:1.5px solid rgba(190,150,255,.65)!important;background:linear-gradient(120deg,#2b1466 0%,#5d2bb8 55%,#b43fd0 100%)!important;box-shadow:0 6px 22px rgba(120,60,220,.38)}
-#s-chat #chatList .chat.otk::after{display:none!important}
-html[data-forced="1"] #s-chat #chatList .chat.otk:not(.hasbn){background:linear-gradient(120deg,#2b1466 0%,#5d2bb8 55%,#b43fd0 100%)!important;border:1.5px solid rgba(190,150,255,.65)!important;overflow:hidden}
-html[data-forced="1"] #s-chat #chatList .chat.otk:not(.hasbn)::after{display:none!important}
+#s-chat :is(#chatList,#otkPin) .chat.otk{position:relative;display:flex!important;align-items:center;gap:13px;height:108px!important;min-height:108px!important;margin:2px 0 14px!important;padding:0 16px!important;border-radius:24px!important;overflow:hidden;cursor:pointer;color:#fff;border:1.5px solid rgba(190,150,255,.65)!important;background:linear-gradient(120deg,#2b1466 0%,#5d2bb8 55%,#b43fd0 100%)!important;box-shadow:0 6px 22px rgba(120,60,220,.38)}
+#s-chat :is(#chatList,#otkPin) .chat.otk::after{display:none!important}
+html[data-forced="1"] #s-chat :is(#chatList,#otkPin) .chat.otk:not(.hasbn){background:linear-gradient(120deg,#2b1466 0%,#5d2bb8 55%,#b43fd0 100%)!important;border:1.5px solid rgba(190,150,255,.65)!important;overflow:hidden}
+html[data-forced="1"] #s-chat :is(#chatList,#otkPin) .chat.otk:not(.hasbn)::after{display:none!important}
 .otk .otb{position:absolute;inset:0}.otk .otb img{width:100%;height:100%;object-fit:cover;display:block}
 .otk.hasimg::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(8,4,24,.72),rgba(8,4,24,.25) 70%,rgba(8,4,24,.1))}
 .otk>*{position:relative;z-index:1}.otk .otb{position:absolute;z-index:0}
@@ -12325,12 +12328,12 @@ boot();
 #s-chat #chatList .chat .lm{font-size:13.5px!important;font-weight:600}
 #chatList .hasbn .cbn::after,#s-chat #chatList .chat .cbn::after{background:linear-gradient(90deg,rgba(6,2,16,.9) 0%,rgba(6,2,16,.72) 55%,rgba(6,2,16,.4) 100%)!important}
 #s-chat #chatList .chat.hasbn .r1 b,#s-chat #chatList .chat.hasbn .lm,#s-chat #chatList .chat.hasbn .tm{text-shadow:0 1px 3px rgba(0,0,0,.95),0 0 8px rgba(0,0,0,.7)}
-#s-chat #chatList .chat.otk.hasimg::before{background:linear-gradient(90deg,rgba(8,4,24,.92) 0%,rgba(8,4,24,.78) 55%,rgba(8,4,24,.45) 100%)!important}
-#s-chat #chatList .chat.otk.hasimg *{text-shadow:0 1px 4px rgba(0,0,0,.95),0 0 10px rgba(0,0,0,.75)}
-#s-chat #chatList .chat.otk.hasimg::before{z-index:1}
-html:root #s-chat #chatList .chat.otk .otx b,html:root #s-chat #chatList .chat.otk .otm time{color:#fff!important}
-html:root #s-chat #chatList .chat.otk .otx small{color:rgba(255,255,255,.92)!important}
-html:root #s-chat #chatList .chat.otk .otx b i{color:#fff!important;background:rgba(255,255,255,.22)!important}
+#s-chat :is(#chatList,#otkPin) .chat.otk.hasimg::before{background:linear-gradient(90deg,rgba(8,4,24,.92) 0%,rgba(8,4,24,.78) 55%,rgba(8,4,24,.45) 100%)!important}
+#s-chat :is(#chatList,#otkPin) .chat.otk.hasimg *{text-shadow:0 1px 4px rgba(0,0,0,.95),0 0 10px rgba(0,0,0,.75)}
+#s-chat :is(#chatList,#otkPin) .chat.otk.hasimg::before{z-index:1}
+html:root #s-chat :is(#chatList,#otkPin) .chat.otk .otx b,html:root #s-chat :is(#chatList,#otkPin) .chat.otk .otm time{color:#fff!important}
+html:root #s-chat :is(#chatList,#otkPin) .chat.otk .otx small{color:rgba(255,255,255,.92)!important}
+html:root #s-chat :is(#chatList,#otkPin) .chat.otk .otx b i{color:#fff!important;background:rgba(255,255,255,.22)!important}
 /* Salons : bandeau de jeux plus petit (comme Otaku Niger) */
 .svgs{height:112px!important;border-radius:20px!important}
 .svgi{left:14px!important;right:110px!important;bottom:12px!important}
@@ -12545,6 +12548,9 @@ html:root[data-theme=dark] #s-thread .thead{background:rgba(0,0,0,.55)!important
 #nav #navPlus:active .npl{transform:scale(.92)}
 #s-chat #chatList .chat .pmoon,#s-chat #chatList .chat .pdot,.urow .pmoon,.urow .pdot{z-index:12!important;right:-3px!important;bottom:-3px!important}
 #s-chat #chatList .chat .av{overflow:visible!important}
+#s-chat:not(.rmsal) .hhero{height:calc(env(safe-area-inset-top) + 332px)!important}
+#s-chat.rmsal #stories,#s-chat.rmsal #otkPin{display:none!important}
+#otkPin{flex:none;padding:6px 16px 0}#otkPin:empty{display:none}
 </style>
 </body>
 </html>
