@@ -1398,7 +1398,7 @@ i.lk .ic{width:13px;height:13px}
   </div>
   <div class="card" style="margin-top:14px">
    <div class="row" data-go="logout"><span class="ri" data-i="back"></span><div class="rt"><b>Se déconnecter</b></div></div>
-   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 128</p>
+   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 129</p>
   </div>
  </div>
 </section>
@@ -9142,7 +9142,7 @@ ${R('.avgz')}{animation:avrg 8s ease-in-out infinite}
   const bio=(me.bio||'').trim();
   el.innerHTML=`
   <div id="xpCard">${window.VXP?VXP.cardHTML():''}</div>
-  <div class="awbox" data-uid="${me.id}"></div>
+  <div class="awbox" data-uid="${me.id}"></div><div class="gbbox" data-uid="${me.id}"></div>
   <div class="pc" data-go="wallet" role="button" tabindex="0"><b>Solde de BeeCoins</b><span class="ppill">${ICO.bc}${N(bal())}</span></div>
   ${bio?`<div class="psec">À propos</div><div class="psv bio">${esc(bio)}</div>`:''}
   <div class="psec">Membre depuis</div><div class="psv">${ICO.crown}<span>${esc(dFR(me.created_at)||'—')}</span></div>
@@ -9226,7 +9226,7 @@ ${R('.avgz')}{animation:avrg 8s ease-in-out infinite}
   ${bl?`<div class="uacts2"><button class="pedit alt" id="uUnb" type="button">${I('ban')}Débloquer</button></div>`:`<div class="uacts2"><button class="pedit" id="uMsg" type="button">${I('chat')}Message</button><button class="pedit" id="uCall" type="button">${I('phone')||''}Appeler</button></div><div class="uacts2 one"><button class="pedit ${isF?'alt':''}" id="uFol" type="button">${I(isF?'check':'userplus')}${isF?'Abonné(e)':'Suivre'}</button></div>`}
   <div class="pdtabs one"><button type="button" class="cur">Principal</button></div>
   <div class="pdpane">
-   <div class="awbox" data-uid="${u.id}"></div>
+   <div class="awbox" data-uid="${u.id}"></div><div class="gbbox" data-uid="${u.id}"></div>
    ${u.bio?`<div class="psec">Bio</div><div class="psv bio">${esc(u.bio)}</div>`:''}
    <div class="psec">Membre depuis</div><div class="psv">${ICO.crown}<span>${esc(dFR(u.created_at)||'—')}</span></div>
    <div class="pc"><div class="pst"><div><b>${N(c.followers)}</b><small>Abonnés</small></div><div><b>${N(c.following)}</b><small>Abonnements</small></div></div></div>
@@ -10497,7 +10497,8 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
  function gqPicker(msg){
   gqStop();
   const s=openSheet('🧠 Quiz · '+esc(W.room?W.room.name:'Groupe'),`<p class="gqm">${msg||'10 questions sur les animes, pour tout le groupe. Plus tu réponds vite, plus tu gagnes de points !'}</p>
-   <div class="gqlv">${QLV.map(l=>`<button type="button" data-l="${l[0]}"><span>${l[1]}</span><b>${l[2]}</b><small>${l[3]}</small></button>`).join('')}</div>`);
+   <div class="gqlv">${QLV.map(l=>`<button type="button" data-l="${l[0]}"><span>${l[1]}</span><b>${l[2]}</b><small>${l[3]}</small></button>`).join('')}</div><button type="button" class="gqwk" id="gqWk">${GQFL} Classement de la semaine &amp; badges</button>`);
+  {const wk=s.querySelector('#gqWk');if(wk)wk.onclick=()=>gqWeek(()=>gqPicker())}
   s.querySelectorAll('[data-l]').forEach(b=>b.onclick=async()=>{
    if(GQ.busy)return;GQ.busy=1;s.querySelectorAll('button').forEach(x=>x.disabled=true);
    try{
@@ -10520,7 +10521,8 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
  function gqPlay(sid){
   gqStop();
   const s=openSheet('🧠 Quiz · '+esc(W.room?W.room.name:'Groupe'),'<div id="gqB"><p class="gqm">Connexion au quiz…</p></div>');
-  GQ.sid=sid;GQ.key='';GQ.st=null;GQ.pick=null;
+  GQ.sid=sid;GQ.key='';GQ.st=null;GQ.pick=null;GQ.streak=null;
+  gqWeekGet().then(d=>{if(d&&d.stats&&GQ.streak==null)GQ.streak=d.stats.streak||0}).catch(()=>{});
   s.classList.add('gqs');
   sheetHook=()=>{gqStop();s.classList.remove('gqs')};
   gqPoll();
@@ -10548,7 +10550,7 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
   if(rem<=0&&st.phase!=='done'&&performance.now()-GQ.lastPoll>700){GQ.lastPoll=performance.now();gqPoll()}
   if(key!==GQ.key){
    GQ.key=key;GQ.pick=(st.mine&&st.mine.choice!=null)?st.mine.choice:null;
-   const top=`<div class="gqt"><span>${QLV.find(x=>x[0]===st.level)?QLV.find(x=>x[0]===st.level)[1]:''} ${esc(gqName(st.level))}</span><span id="gqP">${st.players||0} joueur${st.players>1?'s':''}</span></div>`;
+   const top=`<div class="gqt"><span>${QLV.find(x=>x[0]===st.level)?QLV.find(x=>x[0]===st.level)[1]:''} ${esc(gqName(st.level))}</span><span id="gqS" class="gqfl"></span><span id="gqP">${st.players||0} joueur${st.players>1?'s':''}</span></div>`;
    if(st.phase==='lobby'){
     B.innerHTML=top+`<div class="gqc"><p class="gqbig">Début dans <b id="gqT">${Math.ceil(rem)}</b> s</p><p class="gqm">${st.n} questions · prépare-toi !<br>Les autres membres du groupe peuvent rejoindre avec le bouton 🧠.</p></div>`;
    }else if(st.phase==='q'||st.phase==='reveal'){
@@ -10557,13 +10559,15 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
     B.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>gqAns(+b.dataset.c));
    }else if(st.phase==='done'){
     const m=st.me||{};
-    B.innerHTML=top+`<div class="gqc"><p class="gqbig">🏁 Quiz terminé</p><p class="gqm">Ton score : <b>${m.score||0} pts</b> · ${m.ok||0} / ${st.n} bonnes réponses</p></div><ol class="gqb">${gqBoard(st.board,10)||'<li><span>Personne n’a répondu</span></li>'}</ol><button type="button" class="cta" id="gqAgain">Rejouer</button>`;
+    B.innerHTML=top+`<div class="gqc"><p class="gqbig">🏁 Quiz terminé</p><p class="gqm">Ton score : <b>${m.score||0} pts</b> · ${m.ok||0} / ${st.n} bonnes réponses</p></div><ol class="gqb">${gqBoard(st.board,10)||'<li><span>Personne n’a répondu</span></li>'}</ol><button type="button" class="cta" id="gqAgain">Rejouer</button><button type="button" class="gqwk" id="gqWk2">${GQFL} Classement de la semaine &amp; badges</button>`;
     const ag=document.getElementById('gqAgain');if(ag)ag.onclick=()=>gqPicker();
+    const w2=document.getElementById('gqWk2');if(w2)w2.onclick=()=>gqWeek(()=>gqPicker());
    }
   }
   /* éléments vivants */
   if(st.phase==='lobby'){const t=document.getElementById('gqT');if(t)t.textContent=Math.ceil(rem)}
   const pl=document.getElementById('gqP');if(pl)pl.textContent=(st.players||0)+' joueur'+(st.players>1?'s':'');
+  {const sf=document.getElementById('gqS');if(sf){const n=GQ.streak||0;const h=n>=2?GQFL+' ×'+n:'';if(sf.dataset.v!==h){sf.dataset.v=h;sf.innerHTML=h}}}
   if(st.phase==='q'){
    const I=document.getElementById('gqI');if(I)I.style.width=Math.max(0,Math.min(100,rem/st.tsec*100))+'%';
    const R=document.getElementById('gqR');if(R&&GQ.pick==null)R.textContent=Math.ceil(rem)+' s';
@@ -10573,16 +10577,65 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
    const I=document.getElementById('gqI');if(I)I.style.width='0%';
    document.querySelectorAll('.gqo [data-c]').forEach(b=>{const i=+b.dataset.c;b.disabled=true;b.classList.toggle('ok',i===st.cor);b.classList.toggle('ko',GQ.pick===i&&i!==st.cor)});
    const R=document.getElementById('gqR');
-   if(R){const mine=st.mine;R.className='gqr '+(mine&&mine.choice===st.cor?'good':'bad');R.textContent=!mine?'⏱ Pas de réponse':mine.choice===st.cor?'✅ Bravo ! +'+(mine.pts||0)+' pts':'❌ Raté'}
+   if(R){const mine=st.mine;R.className='gqr '+(mine&&mine.choice===st.cor?'good':'bad');R.textContent=!mine?'⏱ Pas de réponse':mine.choice===st.cor?'✅ Bravo ! +'+(mine.pts||0)+' pts'+((GQ.streak||0)>=2?' · série ×'+GQ.streak:''):'❌ Raté'}
   }
+ }
+ const BI={flame:'<path d="M50 4c5 18 26 28 26 54a26 26 0 0 1-52 0c0-11 5-18 11-24 1 9 5 12 9 13-3-15 0-31 6-43z"/><path d="M50 56c8 8 13 15 13 23a13 13 0 0 1-26 0c0-8 6-13 13-23z" fill="rgba(255,255,255,.6)"/>',bolt:'<path d="M60 4 18 56h27l-9 40 46-56H53z"/>',star:'<path d="M50 6l12 31 33 2-26 21 9 32-28-18-28 18 9-32L5 39l33-2z"/>',crown:'<path d="M10 72 3 26l26 20 21-34 21 34 26-20-7 46z"/><path d="M10 78h80v12H10z"/>',trophy:'<path d="M27 12h46l23 27-46 52L4 39z"/><path d="M4 39h92M38 12l-8 27 20 52 20-52-8-27" fill="none" stroke="rgba(255,255,255,.75)" stroke-width="4"/>'};
+ const bsvg=(k,c)=>`<svg class="${c}" viewBox="0 0 100 100" fill="currentColor" aria-hidden="true">${BI[k]||BI.star}</svg>`;
+ const GQFL=bsvg('flame','gqfi');
+ const GW={t:0,d:null,b:null,bt:0};
+ async function gqWeekGet(force){
+  if(!force&&GW.d&&Date.now()-GW.t<30000)return GW.d;
+  try{const r=await TO(sb.rpc('vyro_quiz_week'),8000);if(r&&r.data){GW.d=r.data;GW.t=Date.now()}}catch(e){}
+  return GW.d;
+ }
+ const BDG_COL=['#fb923c','#a78bfa','#facc15'];
+ function bdgHTML(d,compact){
+  const b=(d&&d.badges)||[];
+  return `<div class="gbg">${b.map(x=>`<div class="gbc${x.have?' on':''}" style="--c:${BDG_COL[(x.tier||1)-1]}" title="${esc(x.desc)}"><span class="gbi">${bsvg(x.icon,'gbs')}</span><b>${esc(x.name)}</b><small>${x.have?'Obtenu':(x.cur+' / '+x.goal)}</small></div>`).join('')}</div>`;
+ }
+ window.__bdgHTML=bdgHTML;
+ function gqLeft(iso){
+  const ms=new Date(iso)-Date.now();if(!(ms>0))return 'bientôt';
+  const h=Math.floor(ms/36e5),d=Math.floor(h/24);
+  return d>=1?d+' j '+(h%24)+' h':h>=1?h+' h '+Math.floor(ms%36e5/6e4)+' min':Math.max(1,Math.floor(ms/6e4))+' min';
+ }
+ async function gqWeek(back){
+  gqStop();
+  const s=openSheet('Classement de la semaine','<p class="gqm">Chargement…</p>');
+  s.classList.add('gqs');sheetHook=()=>s.classList.remove('gqs');
+  const [d,bd]=await Promise.all([gqWeekGet(true),sb.rpc('vyro_game_badges',{}).then(r=>r&&r.data).catch(()=>null)]);
+  if(!s.classList.contains('on')||!s.classList.contains('gqs'))return;
+  const NF=n=>(+n||0).toLocaleString('fr-FR');
+  const show=h=>{const s2=openSheet('Classement de la semaine',h);s2.classList.add('gqs');sheetHook=()=>s2.classList.remove('gqs');return s2};
+  if(!d){show('<p class="gqm">Impossible de charger le classement · vérifie ta connexion.</p>');return}
+  const rw=d.rewards||[100,60,30],top=d.top||[],mine=d.me,st=d.stats||{};
+  const rows=top.map(u=>`<li class="${u.uid===me.id?'me':''}"><em>${['🥇','🥈','🥉'][u.rank-1]||u.rank}</em>${gqAv(u,26)}<span>${esc(u.name)}</span><b>${NF(u.pts)}</b></li>`).join('');
+  const inTop=top.some(u=>u.uid===me.id);
+  const prev=(d.prev||[]).map(u=>`<li><em>${['🥇','🥈','🥉'][u.rank-1]||u.rank}</em>${gqAv(u,26)}<span>${esc(u.name)}</span><b>+${u.reward} B</b></li>`).join('');
+  const html=`${back?'<button type="button" class="gqbk" id="gqBk">← Retour</button>':''}
+   <p class="gqm">Se termine dans <b>${gqLeft(d.ends_at)}</b>. Les 3 premiers gagnent <b>${rw[0]}</b>, <b>${rw[1]}</b> et <b>${rw[2]}</b> BeeCoins (au moins ${d.min||5} réponses).</p>
+   <div class="gqsr"><span>${GQFL} Série actuelle <b>×${st.streak||0}</b></span><span>Record <b>×${st.best||0}</b></span></div>
+   <p class="gqmu">Bonus de série : 5 d'affilée = +10 B · 10 = +30 B · 20 = +100 B</p>
+   <ol class="gqb">${rows||'<li><span>Personne n’a encore marqué de points cette semaine. Lance un quiz !</span></li>'}</ol>
+   ${!inTop&&mine?`<p class="gqme">Toi : n°${mine.rank} · <b>${NF(mine.pts)} pts</b></p>`:''}
+   ${prev?`<h4 class="gqh">Semaine dernière</h4><ol class="gqb">${prev}</ol>`:''}
+   <h4 class="gqh">Mes badges</h4>${bdgHTML(bd)}`;
+  const s2=show(html);
+  const bk=s2.querySelector('#gqBk');if(bk)bk.onclick=()=>back&&back();
  }
  async function gqAns(c){
   const st=GQ.st;if(!st||st.phase!=='q'||GQ.pick!=null)return;
   GQ.pick=c;gqRender();
   const sid=GQ.sid,qi=st.idx;
   try{
-   const {error}=await TO(sb.rpc('vyro_quiz_answer',{p_sid:sid,p_qi:qi,p_choice:c}),8000);
+   const {data,error}=await TO(sb.rpc('vyro_quiz_answer',{p_sid:sid,p_qi:qi,p_choice:c}),8000);
    if(error){GQ.pick=null;toast(/trop_tard/.test(error.message||'')?'Trop tard !':'Réponse non envoyée · réessaie');gqRender()}
+   else if(data){
+    if(data.saved)GQ.streak=data.streak||0;
+    if(data.bonus){toast('Série de '+data.streak+' ! +'+data.bonus+' BeeCoins offerts');GW.t=0}
+    GW.t=0;
+   }
   }catch(e){GQ.pick=null;toast('Connexion trop lente · réessaie');gqRender()}
  }
 
@@ -12221,7 +12274,24 @@ html[data-forced="1"] #s-chat :is(#chatList,#otkPin) .chat.otk:not(.hasbn)::afte
    try{const {data}=await sb.rpc('vyro_watched_animes',{p_uid:uid});if(data){AW[uid]={t:Date.now(),d:data};paint(data)}}catch(e){}
   }
  }
- ['pdMain','uBody'].forEach(id=>{const t=document.getElementById(id);if(!t)return;let q=0;new MutationObserver(()=>{if(q)return;q=requestAnimationFrame(()=>{q=0;try{fillAnimes();fillUser()}catch(e){}})}).observe(t,{childList:true})});
+ /* badges de jeu (quiz) */
+ const GB={};
+ async function fillBadges(){
+  const els=[...document.querySelectorAll('.gbbox[data-uid]:not([data-gb])')];
+  for(const el of els){
+   const uid=el.dataset.uid;el.dataset.gb='1';
+   const paint=d=>{
+    if(!el.isConnected||!d||!window.__bdgHTML||!(d.badges&&d.badges.length))return;
+    const stt=d.stats||{},got=(d.badges||[]).filter(x=>x.have).length;
+    if(!stt.ans&&uid!==(me&&me.id))return;
+    el.innerHTML=`<div class="psec">Badges de jeu <span class="awtag">${got} / ${(d.badges||[]).length}</span></div>${window.__bdgHTML(d)}${stt.best?`<p class="gbmu">Meilleure série ×${stt.best} · ${N(stt.ok||0)} bonnes réponses au quiz</p>`:''}`;
+   };
+   const c=GB[uid];if(c&&Date.now()-c.t<60000){paint(c.d);continue}
+   if(!navigator.onLine){if(c)paint(c.d);continue}
+   try{const {data}=await sb.rpc('vyro_game_badges',{p_uid:uid});if(data){GB[uid]={t:Date.now(),d:data};paint(data)}}catch(e){}
+  }
+ }
+ ['pdMain','uBody'].forEach(id=>{const t=document.getElementById(id);if(!t)return;let q=0;new MutationObserver(()=>{if(q)return;q=requestAnimationFrame(()=>{q=0;try{fillAnimes();fillBadges();fillUser()}catch(e){}})}).observe(t,{childList:true})});
 
  /* feuille : classement + échelle des rangs + comment gagner de l'XP */
  let TW=true;
@@ -12286,6 +12356,19 @@ html[data-forced="1"] #s-chat :is(#chatList,#otkPin) .chat.otk:not(.hasbn)::afte
 .xpcta{display:block;width:100%;margin-top:12px;border:0;border-radius:12px;background:#2f6df6;color:#fff;font-weight:700;font-size:15px;padding:11px}
 .xplk{background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:12px 14px;color:var(--text);font-size:14px;line-height:1.5;margin:4px 0 10px}
 .awbox{margin:6px 19px 0}.awbox .psec{margin:16px 0 8px}
+.gbbox{margin:6px 19px 0}.gbbox:empty{display:none}.gbbox .psec{margin:16px 0 8px}.gbmu{color:var(--muted);font-size:12.5px;margin:8px 0 0}
+.gbg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.gbc{display:flex;flex-direction:column;align-items:center;gap:3px;padding:10px 4px 8px;border-radius:14px;background:rgba(127,127,127,.1);text-align:center;opacity:.5}
+.gbc.on{opacity:1;background:color-mix(in srgb,var(--c) 16%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 45%,transparent)}
+.gbc b{font-size:12px;line-height:1.2;color:var(--text)}.gbc small{font-size:11px;color:var(--muted)}
+.gbi{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:rgba(127,127,127,.3);color:#fff}
+.gbc.on .gbi{background:var(--c);box-shadow:0 0 12px color-mix(in srgb,var(--c) 60%,transparent)}
+.gbi .gbs{width:20px;height:20px}
+.gqwk{width:100%;margin-top:12px;padding:12px;border-radius:14px;border:0;background:rgba(124,58,237,.16);color:var(--text);font:600 14px inherit;display:flex;align-items:center;justify-content:center;gap:8px}
+.gqfi{width:15px;height:15px;fill:#fb923c;vertical-align:-2px;flex:none}.gqfl{display:inline-flex;align-items:center;gap:3px;font-weight:700;color:#fb923c}.gqfl:empty{display:none}
+.gqsr{display:flex;gap:14px;align-items:center;margin:4px 0 2px;font-size:14px}.gqsr b{color:var(--text)}
+.gqmu{color:var(--muted);font-size:12px;margin:2px 0 8px}.gqme{margin:8px 0 0;font-size:14px}.gqh{margin:16px 0 6px;font-size:14px}
+.gqbk{border:0;background:none;color:var(--muted);font:600 13px inherit;padding:0 0 6px}
 .awtag{display:inline-block;margin-left:8px;padding:2px 9px;border-radius:999px;background:var(--card2);color:var(--text);font-size:12px;font-weight:700;vertical-align:middle}
 .awc{display:flex;gap:22px;margin:0 0 10px}.awc b{display:block;font-size:26px;color:var(--text);line-height:1.1}.awc small{color:var(--muted);font-size:13px}
 .awrow{display:flex;gap:10px;overflow-x:auto;padding:2px 0 8px;scrollbar-width:none;-webkit-overflow-scrolling:touch}.awrow::-webkit-scrollbar{display:none}
