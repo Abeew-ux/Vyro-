@@ -1399,7 +1399,7 @@ i.lk .ic{width:13px;height:13px}
   </div>
   <div class="card" style="margin-top:14px">
    <div class="row" data-go="logout"><span class="ri" data-i="back"></span><div class="rt"><b>Se déconnecter</b></div></div>
-   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 124</p>
+   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 125</p>
   </div>
  </div>
 </section>
@@ -10096,11 +10096,12 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
  /* ---- Chat : le salon général « Otaku Niger » épinglé tout en haut, sous la barre Amis ---- */
  function pinOtaku(){
   const L=$('#chatList'),P=$('#otkPin');if(!L||!P)return;
-  if(filter==='group'||q){P.innerHTML='';return}
+  P.innerHTML='';
   L.querySelectorAll(':scope>.otk').forEach(x=>x.remove());
+  if(filter==='group'||q)return;
   rmSeed();
   const r=RM.list.find(x=>x.category==='general'&&x.official)||RM.list.find(x=>x.category==='general');
-  if(!r){if(!pinOtaku.busy){pinOtaku.busy=1;loadRooms(false).then(()=>{pinOtaku.busy=0;if(curScreen==='chat'&&filter!=='group'&&!P.querySelector('.otk')&&RM.list.some(x=>x.category==='general'))pinOtaku()},()=>{pinOtaku.busy=0})}return}
+  if(!r){if(!pinOtaku.busy){pinOtaku.busy=1;loadRooms(false).then(()=>{pinOtaku.busy=0;if(curScreen==='chat'&&filter!=='group'&&!L.querySelector(':scope>.otk')&&RM.list.some(x=>x.category==='general'))pinOtaku()},()=>{pinOtaku.busy=0})}return}
   RM.pinSig=[r.banner_url,r.avatar_url,r.name,r.emoji,r.descr].join('|');
   const c=(chats||[]).find(x=>x.id===r.id);
   if(!c)return;
@@ -10109,7 +10110,7 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
   const bn=okImg(r.banner_url)?`<div class="otb">${imgTag(r.banner_url)}</div>`:'';
   const ic=okImg(r.avatar_url)?imgTag(r.avatar_url):`<span>${esc(r.emoji||'🍥')}</span>`;
   const un=c.unread>0?`<span class="otu">${c.unread>99?'99+':c.unread}</span>`:'';
-  P.innerHTML=`<div class="chat otk${bn?' hasimg':''}" data-id="${esc(r.id)}">${bn}<span class="ota">${ic}</span><div class="otx"><b>${esc(r.name)}<i>Salon général</i></b><small>${esc(last)}</small></div><div class="otm"><time>${c.at?tfmt(c.at):''}</time>${un}</div></div>`;
+  L.insertAdjacentHTML('afterbegin',`<div class="chat otk${bn?' hasimg':''}" data-id="${esc(r.id)}">${bn}<span class="ota">${ic}</span><div class="otx"><b>${esc(r.name)}<i>Salon général</i></b><small>${esc(last)}</small></div><div class="otm"><time>${c.at?tfmt(c.at):''}</time>${un}</div></div>`);
  }
  $('#otkPin').addEventListener('click',e=>{const r=e.target.closest('.otk');if(r)openThread(r.dataset.id)});
  /* ---------------- annonces de l'admin (accueil) ---------------- */
