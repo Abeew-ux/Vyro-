@@ -1398,7 +1398,7 @@ i.lk .ic{width:13px;height:13px}
   </div>
   <div class="card" style="margin-top:14px">
    <div class="row" data-go="logout"><span class="ri" data-i="back"></span><div class="rt"><b>Se déconnecter</b></div></div>
-   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 129</p>
+   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 130</p>
   </div>
  </div>
 </section>
@@ -3859,6 +3859,7 @@ function renderStories(){
  const myAv=av({name:me.display_name||me.username,h:hue(me.username),uid:me.id,avatar:me.avatar_url},44);
  el.innerHTML=others.map(g=>`<button class="st ${unseen(g)?'':'seen'}" data-u="${g.uid}"><span class="ring">${av({name:g.name,h:hue(g.name),uid:g.uid,avatar:g.avatar},44)}</span><small>${esc(g.name)}</small></button>`).join('');
  el.classList.toggle('empty',!others.length);
+ {const hb=document.getElementById('hBan');if(hb)hb.classList.toggle('hst',!!others.length)}
  const hw=$('#hpw');
  if(hw){
   hw.classList.toggle('hs-new',!!(mine&&unseen(mine)));hw.classList.toggle('hs-seen',!!(mine&&!unseen(mine)));
@@ -12664,7 +12665,8 @@ html:root[data-theme=dark] #s-thread .thead{background:rgba(0,0,0,.55)!important
 #nav #navPlus:active .npl{transform:scale(.92)}
 #s-chat #chatList .chat .pmoon,#s-chat #chatList .chat .pdot,.urow .pmoon,.urow .pdot{z-index:12!important;right:-3px!important;bottom:-3px!important}
 #s-chat #chatList .chat .av{overflow:visible!important}
-#s-chat:not(.rmsal) .hhero{height:calc(env(safe-area-inset-top) + 304px)!important}
+#s-chat:not(.rmsal) .hhero{height:calc(env(safe-area-inset-top) + 226px)!important}
+#s-chat:not(.rmsal) .hhero.hst{height:calc(env(safe-area-inset-top) + 296px)!important}
 #s-chat:not(.rmsal) .hbtop{padding-top:calc(env(safe-area-inset-top) + 0px)!important}
 #s-chat:not(.rmsal) #hLogo img{width:118px!important}
 #s-chat:not(.rmsal) .hprof{padding-top:6px!important}
