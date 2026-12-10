@@ -1398,7 +1398,7 @@ i.lk .ic{width:13px;height:13px}
   </div>
   <div class="card" style="margin-top:14px">
    <div class="row" data-go="logout"><span class="ri" data-i="back"></span><div class="rt"><b>Se déconnecter</b></div></div>
-   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 132</p>
+   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 133</p>
   </div>
  </div>
 </section>
@@ -12576,6 +12576,8 @@ html[data-forced="1"] #s-chat :is(#chatList,#otkPin) .chat.otk:not(.hasbn)::afte
  document.addEventListener('click',e=>{
   if(e.target.closest('[data-xplus]')){e.stopPropagation();try{closeSheet()}catch(x){}try{openPlus()}catch(x){}return}
   if(e.target.closest('[data-xpprev]')){e.stopPropagation();preview();return}
+  if(e.target.closest('[data-fxgo]')){e.stopPropagation();try{closeSheet()}catch(x){}setTimeout(()=>openFxShop(),260);return}
+  if(e.target.closest('[data-bngo]')){e.stopPropagation();try{closeSheet()}catch(x){}setTimeout(()=>{try{window.openBannerShop&&window.openBannerShop()}catch(x){}},260);return}
   if(e.target.closest('[data-fxshop]')){e.stopPropagation();try{closeSheet()}catch(x){}setTimeout(openFxShop,260);return}
   if(e.target.closest('.xpc,.xpu'))openRank();
  },true);
@@ -12695,6 +12697,18 @@ html[data-forced="1"] #s-chat :is(#chatList,#otkPin) .chat.otk:not(.hasbn)::afte
 @keyframes rkfall{0%{opacity:1;transform:translateY(0) rotate(0)}100%{opacity:.9;transform:translateY(105vh) rotate(var(--r))}}
 .rkpv{margin-top:14px}`;
  document.head.appendChild(st2);
+ /* onglets Bandeaux de profil / Effets en haut des deux boutiques */
+ const _os=openSheet;
+ openSheet=function(title,html){
+  const sh=_os.apply(this,arguments);
+  try{
+   if(/Boutique des bandeaux|Boutique d.effets/i.test(title)){
+    const fx=/effets/i.test(title),h3=sh.querySelector('h3');
+    if(h3)h3.insertAdjacentHTML('afterend',`<div class="seg xpseg fxtabs"><button type="button" ${fx?'data-bngo':''} class="${fx?'':'cur'}">🎨 Bandeaux de profil</button><button type="button" ${fx?'':'data-fxgo'} class="${fx?'cur':''}">✨ Effets &amp; cadres</button></div>`);
+   }
+  }catch(e){}
+  return sh;
+ };
  const st3=document.createElement('style');
  const FS=(n,css,af,afc)=>`#s-thread .tmsgs .b .dav.fxf-${n}::before,.fxprev.fxf-${n}::before{content:"";position:absolute;inset:-4px;border-radius:50%;opacity:1;${css}}
 #s-thread .tmsgs .b .dav.fxf-${n}::after,.fxprev.fxf-${n}::after{content:"${af}";position:absolute;z-index:2;font-size:15px;line-height:1;pointer-events:none;right:-7px;top:-7px;${afc||''}}`;
@@ -12748,6 +12762,7 @@ html[data-forced="1"] #s-chat :is(#chatList,#otkPin) .chat.otk:not(.hasbn)::afte
 .fxdt{display:flex;flex-direction:column;gap:12px;align-items:stretch}
 .fxdt .fxbn .rkban{padding:12px 16px;min-height:62px;animation:none}.fxdt .fxbn .rkban .rke{font-size:34px}.fxdt .fxbn .rkban b{font-size:16px}.fxdt .fxbn .rkban small{font-size:11px}
 .fxpl{align-self:center}
+.fxtabs{margin:2px 0 12px}
 .rkshop{margin-top:10px;background:var(--card2)!important;color:var(--text)!important}
 `;
  document.head.appendChild(st3);
