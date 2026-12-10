@@ -1398,7 +1398,7 @@ i.lk .ic{width:13px;height:13px}
   </div>
   <div class="card" style="margin-top:14px">
    <div class="row" data-go="logout"><span class="ri" data-i="back"></span><div class="rt"><b>Se déconnecter</b></div></div>
-   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 131</p>
+   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 132</p>
   </div>
  </div>
 </section>
@@ -12224,6 +12224,7 @@ html[data-forced="1"] #s-chat :is(#chatList,#otkPin) .chat.otk:not(.hasbn)::afte
    if(data.unlocked&&was.unlocked===false)celebrate([{emoji:data.rank.emoji,name:data.rank.name,reward:0}],true);
   }catch(e){}
   loadRanks().then(repaint);
+  try{fxLoad()}catch(e){}
  }
  /* v131 : animations de rang (bandeau d'entrée, cadre par rang, passage de rang) */
  const RKCOL={1:'#8d8f98',2:'#8d8f98',3:'#4f9dff',4:'#ff8a3d',5:'#2fc27d',6:'#a05cff',7:'#ffc83d',8:'#ff3d5a'};
@@ -12231,63 +12232,104 @@ html[data-forced="1"] #s-chat :is(#chatList,#otkPin) .chat.otk:not(.hasbn)::afte
  const rkMine=()=>{const t=state();return t.unlocked===false?0:rankOf(t.xp||0).id};
  const rkOf=uid=>(me&&uid===me.id)?rkMine():(RKC[uid]?RKC[uid].r:0);
  const rkInfo=id=>RK.find(x=>x.id===id)||null;
+ /* v132 : effets achetés (cadres + bandeaux d'entrée) */
+ const FXF={flame:'🔥',thunder:'⚡',sakura:'🌸',ice:'❄️',galaxy:'✨',crown:'👑',dragon:'🐉'};
+ const FXE={bolt:{ic:'⚡',pt:'⚡',col:'#35a7ff'},petals:{ic:'🌸',pt:'🌸',col:'#ff7eb6'},fire:{ic:'🔥',pt:'🔥',col:'#ff6a00'},portal:{ic:'🌀',pt:'✨',col:'#a05cff'},shadow:{ic:'🌑',pt:'💨',col:'#7b3fe4'}};
+ const FXM={u:null,f:null,e:null,owned:new Set(),cat:null,bal:0,rank:0,t:0};
+ function fxInit(){
+  if(!me||FXM.u===me.id)return;FXM.u=me.id;
+  try{const c=JSON.parse(localStorage.getItem('vyro_fxm_'+me.id)||'null');if(c){FXM.f=c.f||null;FXM.e=c.e||null}}catch(e){}
+ }
+ function fxSave(){try{localStorage.setItem('vyro_fxm_'+me.id,JSON.stringify({f:FXM.f,e:FXM.e}))}catch(e){}}
+ const fxOf=uid=>{if(me&&uid===me.id){fxInit();return {f:FXM.f,e:FXM.e}}return RKC[uid]||{}};
+ const redraw=()=>{try{if(cur&&curScreen==='thread')renderMsgs()}catch(e){}};
+ async function fxLoad(force){
+  if(!me||!navigator.onLine)return;fxInit();
+  if(!force&&FXM.cat&&Date.now()-FXM.t<60000)return;
+  try{
+   const {data,error}=await sb.rpc('vyro_fx_catalog');if(error||!data)return;
+   FXM.cat={items:data.items||[],packs:data.packs||[]};FXM.owned=new Set(data.owned||[]);FXM.bal=+data.balance||0;FXM.rank=+data.rank||0;FXM.t=Date.now();
+   const ch=(data.frame||null)!==FXM.f||(data.entry||null)!==FXM.e;
+   FXM.f=data.frame||null;FXM.e=data.entry||null;fxSave();
+   if(ch)redraw();
+  }catch(e){}
+ }
  function rkNeed(uid){
   if(!uid||!me||uid===me.id)return;
   const c=RKC[uid];if(c&&Date.now()-c.t<(c.ok?300000:8000))return;
   rkPend.add(uid);if(!rkT)rkT=setTimeout(rkFetch,200);
  }
+ async function rkLoadIds(ids){
+  const [a,b]=await Promise.all([
+   sb.rpc('vyro_otaku_ranks_of',{p_ids:ids}).then(x=>x,()=>null),
+   sb.rpc('vyro_fx_of',{p_ids:ids}).then(x=>x,()=>null)]);
+  if(!a||a.error||!a.data)return false;
+  const fd=(b&&!b.error&&b.data)||{};let ch=false;
+  ids.forEach(u=>{
+   const o=RKC[u]||{},r=+a.data[u]||0,x=fd[u]||{},f=x.f||null,e=x.e||null;
+   if((o.r||0)!==r||(o.f||null)!==f||(o.e||null)!==e)ch=true;
+   RKC[u]={r,f,e,t:Date.now(),ok:true};
+  });
+  return ch;
+ }
  async function rkFetch(){
   rkT=0;const all=[...rkPend],ids=all.slice(0,100);rkPend=new Set(all.slice(100));
   if(!ids.length||!navigator.onLine||!me)return;
-  ids.forEach(u=>{RKC[u]={r:(RKC[u]&&RKC[u].r)||0,t:Date.now(),ok:false}});
-  try{
-   const {data,error}=await sb.rpc('vyro_otaku_ranks_of',{p_ids:ids});
-   if(!error&&data){
-    let ch=false;
-    ids.forEach(u=>{const r=+data[u]||0;if(((RKC[u]&&RKC[u].r)||0)!==r)ch=true;RKC[u]={r,t:Date.now(),ok:true}});
-    if(ch&&cur&&cur.type==='group'&&curScreen==='thread')renderMsgs();
-   }
-  }catch(e){}
+  ids.forEach(u=>{const o=RKC[u]||{};RKC[u]={r:o.r||0,f:o.f||null,e:o.e||null,t:Date.now(),ok:false}});
+  try{if(await rkLoadIds(ids))redraw()}catch(e){}
   if(rkPend.size&&!rkT)rkT=setTimeout(rkFetch,200);
  }
  async function rkAsk(uid){
-  if(me&&uid===me.id)return rkMine();
-  const c=RKC[uid];if(c&&c.ok&&Date.now()-c.t<300000)return c.r;
-  if(!navigator.onLine)return c?c.r:0;
-  try{const {data,error}=await sb.rpc('vyro_otaku_ranks_of',{p_ids:[uid]});if(!error&&data){const r=+data[uid]||0;RKC[uid]={r,t:Date.now(),ok:true};return r}}catch(e){}
-  return c?c.r:0;
+  if(me&&uid===me.id){fxInit();return {r:rkMine(),f:FXM.f,e:FXM.e}}
+  const c=RKC[uid];if(c&&c.ok&&Date.now()-c.t<300000)return c;
+  if(!navigator.onLine)return c||{r:0};
+  try{await rkLoadIds([uid])}catch(e){}
+  return RKC[uid]||{r:0};
  }
- /* cadre lumineux + badge de rang dans les messages du groupe */
+ /* cadre lumineux + badge de rang + cadre acheté dans les messages */
  const RKUP_RE=/^🎉 Nouveau rang : (\S+) (.+) !$/u;
  const _mh3=msgHTML;
  msgHTML=function(m,i,arr){
   let h=_mh3.apply(this,arguments);
   try{
-   if(!cur||cur.type!=='group'||!me)return h;
+   if(!cur||!me)return h;
    const sid=m.sender_id;rkNeed(sid);
-   const rid=rkOf(sid);if(rid<3)return h;
+   const grp=cur.type==='group',rid=grp?rkOf(sid):0,x=fxOf(sid),fr=(x.f&&FXF[x.f])?x.f:null;
+   if(rid<3&&!fr)return h;
    const k=h.indexOf('<div class="b ');if(k<0)return h;
-   h=h.slice(0,k)+h.slice(k).replace('<div class="b ','<div class="b rk rk'+rid+' ');
-   const ri=rkInfo(rid);
-   if(ri)h=h.replace(/(<div class="dhd"><b>[^<]*<\/b>)/,'$1<i class="rkbd" title="'+esc(ri.name)+'">'+ri.emoji+'</i>');
-   const mu=RKUP_RE.exec(m.body||'');
-   if(mu){const rr=RK.find(x=>x.name===mu[2]);if(rr&&rid>=rr.id){
-    h=h.replace('<div class="b rk rk'+rid+' ','<div class="b rk rk'+rid+' rkupm ').replace(/<span>[\s\S]*?<\/span>/,'<span class="rkupc" style="--rc:'+(RKCOL[rr.id]||'#2f6df6')+'"><em>'+rr.emoji+'</em><span>Nouveau rang<b>'+esc(rr.name)+'</b></span></span>');
-   }}
+   if(rid>=3){
+    h=h.slice(0,k)+h.slice(k).replace('<div class="b ','<div class="b rk rk'+rid+' ');
+    const ri=rkInfo(rid);
+    if(ri)h=h.replace(/(<div class="dhd"><b>[^<]*<\/b>)/,'$1<i class="rkbd" title="'+esc(ri.name)+'">'+ri.emoji+'</i>');
+    const mu=RKUP_RE.exec(m.body||'');
+    if(mu){const rr=RK.find(y=>y.name===mu[2]);if(rr&&rid>=rr.id){
+     h=h.replace('<div class="b rk rk'+rid+' ','<div class="b rk rk'+rid+' rkupm ').replace(/<span>[\s\S]*?<\/span>/,'<span class="rkupc" style="--rc:'+(RKCOL[rr.id]||'#2f6df6')+'"><em>'+rr.emoji+'</em><span>Nouveau rang<b>'+esc(rr.name)+'</b></span></span>');
+    }}
+   }
+   if(fr)h=h.replace('<span class="dav">','<span class="dav fxf fxf-'+fr+'">');
   }catch(e){}
   return h;
  };
- /* bandeau d'entrée : 3 plus hauts rangs, une fois par jour et par personne */
+ /* bandeau d'entrée : 3 plus hauts rangs ou bandeau acheté, une fois par jour et par personne */
  const dayKey=()=>{const d=new Date();return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()};
  const entK=()=>'vyro_ent_'+(me&&me.id||'');
  function entSeen(uid){try{return (JSON.parse(localStorage.getItem(entK())||'{}')[uid])===dayKey()}catch(e){return false}}
  function entMark(uid){try{const o=JSON.parse(localStorage.getItem(entK())||'{}'),d=dayKey();for(const k in o)if(o[k]!==d)delete o[k];o[uid]=d;localStorage.setItem(entK(),JSON.stringify(o))}catch(e){}}
- function showBanner(name,rid){
-  const r=rkInfo(rid)||RK[RK.length-1];
+ function entClear(uid){try{const o=JSON.parse(localStorage.getItem(entK())||'{}');delete o[uid];localStorage.setItem(entK(),JSON.stringify(o))}catch(e){}}
+ function banHTML(name,rid,style,lite){
+  const r=rkInfo(rid),S=style&&FXE[style]?FXE[style]:null;
+  const ic=S?S.ic:(r?r.emoji:'✨'),sm=r?r.name:'Arrivée';
+  let sp='',em='';
+  if(!lite)for(let i=0;i<12;i++)sp+=`<u style="left:${4+Math.random()*92}%;top:${10+Math.random()*80}%;animation-delay:${(Math.random()*1.6).toFixed(2)}s"></u>`;
+  if(S)for(let i=0;i<(lite?5:9);i++)em+=`<em style="left:${(4+Math.random()*90).toFixed(0)}%;top:${(8+Math.random()*55).toFixed(0)}%;animation-delay:${(Math.random()*2).toFixed(2)}s">${S.pt}</em>`;
+  return `<span class="rke">${ic}</span><div class="rkt"><small>${esc(sm)}</small><b>${esc(name)} est dans le groupe</b></div><i class="rksh"></i>${sp}${em}`;
+ }
+ function showBanner(name,rid,style){
+  const S=style&&FXE[style]?style:null;
   document.querySelectorAll('.rkban').forEach(x=>x.remove());
-  const d=document.createElement('div');d.className='rkban rkb'+rid;d.style.setProperty('--rc',RKCOL[rid]||'#ffc83d');
-  let sp='';for(let i=0;i<12;i++)sp+=`<u style="left:${4+Math.random()*92}%;top:${10+Math.random()*80}%;animation-delay:${(Math.random()*1.6).toFixed(2)}s"></u>`;
-  d.innerHTML=`<span class="rke">${r.emoji}</span><div class="rkt"><small>${esc(r.name)}</small><b>${esc(name)} est dans le groupe</b></div><i class="rksh"></i>${sp}`;
+  const d=document.createElement('div');d.className='rkban '+(S?'rkx-'+S:'rkb'+rid);
+  d.style.setProperty('--rc',S?FXE[S].col:(RKCOL[rid]||'#ffc83d'));
+  d.innerHTML=banHTML(name,rid,S);
   document.body.appendChild(d);
   try{navigator.vibrate&&navigator.vibrate(30)}catch(e){}
   setTimeout(()=>{d.classList.add('out');setTimeout(()=>d.remove(),600)},3400);
@@ -12297,12 +12339,106 @@ html[data-forced="1"] #s-chat :is(#chatList,#otkPin) .chat.otk:not(.hasbn)::afte
   for(const m of list){
    if(m.conversation_id!==cur.id||SYS_RE.test(m.body||'')||CALL_RE.test(m.body||''))continue;
    const sid=m.sender_id;if(entSeen(sid))continue;
-   const rid=await rkAsk(sid);
-   if(rid>=6&&!entSeen(sid)){entMark(sid);showBanner(sid===me.id?(me.display_name||me.username||'Toi'):(names[sid]||'Un membre'),rid);break}
+   const x=await rkAsk(sid),st=(x.e&&FXE[x.e])?x.e:null;
+   if(((x.r||0)>=6||st)&&!entSeen(sid)){entMark(sid);showBanner(sid===me.id?(me.display_name||me.username||'Toi'):(names[sid]||'Un membre'),x.r||0,st);break}
   }
  }
  const _ui=uiIngest;
  uiIngest=async function(list,o){const r=await _ui.apply(this,arguments);try{rkMsgs(list,o)}catch(e){}return r};
+
+ /* ===== boutique d'effets ===== */
+ const fxMsg=e=>{const t=String((e&&e.message)||e||'');return /solde_insuffisant/.test(t)?'Solde insuffisant':/rang_requis/.test(t)?'Rang trop bas pour cet effet':/deja_possede/.test(t)?'Tu l’as déjà':/non_possede/.test(t)?'Tu ne possèdes pas cet effet':'Action impossible · réessaie'};
+ const fxName=()=>(me&&(me.display_name||me.username))||'Toi';
+ function fxAv(sz){const nm=fxName();return av({name:nm,h:hue(nm),uid:me.id,avatar:me.avatar_url},sz,null)}
+ async function fxEquip(kind,id){
+  try{
+   const {data,error}=await sb.rpc('vyro_fx_equip',{p_kind:kind,p_id:id});
+   if(error||!data){toast(fxMsg(error));return false}
+   FXM.f=data.frame||null;FXM.e=data.entry||null;fxSave();
+   if(kind==='entry'&&id)entClear(me.id);
+   redraw();return true;
+  }catch(e){toast(fxMsg(e));return false}
+ }
+ async function openFxShop(){
+  if(!me)return;
+  const sh=openSheet('✨ Boutique d’effets','<div class="fxs"><p class="xpmu">Chargement…</p></div>');
+  const box=()=>sh.querySelector('.fxs');
+  let tab='pack',sel=null;
+  const own=id=>FXM.owned.has(id),
+   item=id=>((FXM.cat&&FXM.cat.items)||[]).find(x=>x.id===id),
+   pack=id=>((FXM.cat&&FXM.cat.packs)||[]).find(x=>x.id===id),
+   isEq=it=>it.kind==='frame'?FXM.f===it.id:FXM.e===it.id,
+   lockR=it=>(it.min_rank||0)>FXM.rank,
+   rkn=n=>(rkInfo(n)||{}).name||'Rang requis',
+   lab=it=>isEq(it)?'✓ Équipé':own(it.id)?'Possédé':lockR(it)?'🔒 '+esc(rkn(it.min_rank)):'<i class="bcn"></i>'+N(it.price),
+   prev=(it,big,lite)=>it.kind==='frame'?`<div class="fxprev${big?' big':''} fxf-${it.id}">${fxAv(big?84:48)}</div>`:`<div class="fxbn"><div class="rkban rkx-${it.id}" style="--rc:${(FXE[it.id]||{}).col||'#a05cff'}">${banHTML(fxName(),0,it.id,lite)}</div></div>`;
+  const head=()=>`<div class="bshead"><span>Choisis ton style</span><span class="bsb"><i class="bcn"></i>${N(FXM.bal)}</span></div>`;
+  const grid=()=>{
+   const cat=FXM.cat||{items:[],packs:[]};
+   const seg=`<div class="seg xpseg" id="fxSeg">${[['pack','Packs'],['frame','Cadres'],['entry','Bandeaux']].map(([k,l])=>`<button type="button" data-t="${k}" class="${tab===k?'cur':''}">${l}</button>`).join('')}</div>`;
+   let body;
+   if(tab==='pack')body=cat.packs.map(pk=>{
+    const its=cat.items.filter(i=>i.pack===pk.id),sum=its.reduce((a,i)=>a+i.price,0),all=its.length&&its.every(i=>own(i.id));
+    return `<button type="button" class="fxc pk" data-pk="${esc(pk.id)}"><div class="pv">${its.map(i=>prev(i,false,true)).join('')}</div><b>${esc(pk.name)}</b><small>${all?'Possédé':`<i class="bcn"></i>${N(pk.price)} <s>${N(sum)}</s>`}</small></button>`}).join('');
+   else body=cat.items.filter(i=>i.kind===tab).map(it=>`<button type="button" class="fxc" data-id="${esc(it.id)}">${prev(it,false,true)}<b>${esc(it.name)}</b><small>${lab(it)}</small></button>`).join('');
+   return head()+seg+`<div class="fxg">${body||'<p class="xpmu">Bientôt…</p>'}</div>`;
+  };
+  const act=(label,attr,cls)=>`<button type="button" class="cta${cls?' '+cls:''}" ${attr}>${label}</button>`;
+  const itemView=id=>{
+   const it=item(id);if(!it)return grid();
+   let a;
+   if(isEq(it))a=act('Retirer',`data-unq="${it.kind}"`,'alt');
+   else if(own(it.id))a=act('Équiper',`data-eq="${esc(it.id)}"`);
+   else if(lockR(it))a=act('🔒 Réservé · '+esc(rkn(it.min_rank)),'disabled','alt');
+   else if(FXM.bal<it.price)a=act('Il manque '+N(it.price-FXM.bal)+' BeeCoins · Recharger','data-rch','alt');
+   else a=act('Acheter · '+N(it.price)+' BeeCoins',`data-buy="${esc(it.id)}"`);
+   return `<div class="fxdt">${prev(it,true)}<div class="bpn"><b>${esc(it.name)}</b><span>${it.kind==='frame'?'Cadre de photo':'Bandeau d’entrée'}${own(it.id)?' · Tu le possèdes':''}</span></div>${it.kind==='entry'?'<button type="button" class="btn-o fxpl" data-play="'+esc(it.id)+'">▶ Voir l’animation</button>':''}<div class="bpa"><button type="button" class="btn-o" data-bk>← Retour</button>${a}</div></div>`;
+  };
+  const pkView=id=>{
+   const pk=pack(id);if(!pk)return grid();
+   const its=FXM.cat.items.filter(i=>i.pack===id),miss=its.filter(i=>!own(i.id)),have=its.filter(i=>own(i.id));
+   const price=Math.max(pk.price-have.reduce((a,i)=>a+i.price,0),0);
+   let a;
+   if(!miss.length)a=act('✓ Pack possédé','disabled','alt');
+   else if(miss.some(lockR))a=act('🔒 Rang requis','disabled','alt');
+   else if(FXM.bal<price)a=act('Il manque '+N(price-FXM.bal)+' BeeCoins · Recharger','data-rch','alt');
+   else a=act('Acheter le pack · '+N(price)+' BeeCoins',`data-buypk="${esc(id)}"`);
+   const fr=its.find(i=>i.kind==='frame'),en=its.find(i=>i.kind==='entry');
+   return `<div class="fxdt"><div class="pv">${fr?prev(fr,true):''}</div>${en?prev(en,false):''}<div class="bpn"><b>${esc(pk.name)}</b><span>${its.map(i=>esc(i.name)+(i.kind==='frame'?' (cadre)':' (bandeau)')).join(' + ')}</span></div>${en?'<button type="button" class="btn-o fxpl" data-play="'+esc(en.id)+'">▶ Voir le bandeau</button>':''}<div class="bpa"><button type="button" class="btn-o" data-bk>← Retour</button>${a}</div></div>`;
+  };
+  const draw=()=>{const b=box();if(!b)return;b.innerHTML=sel?(sel.t==='pk'?pkView(sel.id):itemView(sel.id)):grid()};
+  sh.onclick=async e=>{
+   const t=e.target.closest('[data-t],.fxc,[data-bk],[data-play],[data-eq],[data-unq],[data-buy],[data-buypk],[data-rch]');if(!t||t.disabled)return;
+   if(t.dataset.t){tab=t.dataset.t;draw();return}
+   if(t.dataset.pk){sel={t:'pk',id:t.dataset.pk};draw();return}
+   if(t.classList.contains('fxc')&&t.dataset.id){sel={t:'it',id:t.dataset.id};draw();return}
+   if(t.hasAttribute('data-bk')){sel=null;draw();return}
+   if(t.hasAttribute('data-rch')){closeSheet();if(typeof go==='function')go('wallet');return}
+   if(t.dataset.play){const bx=sh.querySelector('.sheet,.shbox,#sh');showBanner(fxName(),0,t.dataset.play);return}
+   if(t.dataset.eq){const it=item(t.dataset.eq);t.disabled=true;if(await fxEquip(it.kind,it.id)){toast(it.kind==='frame'?'Cadre équipé ✨':'Bandeau équipé ✨');draw()}else t.disabled=false;return}
+   if(t.dataset.unq){t.disabled=true;if(await fxEquip(t.dataset.unq,null))draw();else t.disabled=false;return}
+   const bid=t.dataset.buy||t.dataset.buypk;
+   if(bid){
+    const isPk=!!t.dataset.buypk;
+    if(!t.dataset.ok){t.dataset.ok='1';t.textContent='Confirmer l’achat · '+t.textContent.split('·').pop().trim();return}
+    t.disabled=true;
+    try{
+     const {data,error}=await sb.rpc('vyro_fx_buy',{p_id:bid,p_pack:isPk});
+     if(error||!data){toast(fxMsg(error));await fxLoad(true);draw();return}
+     if(typeof data.balance==='number'){FXM.bal=data.balance;try{plSetBal(data.balance)}catch(x){}}
+     (data.ids||[]).forEach(i=>FXM.owned.add(i));
+     toast(isPk?'Pack acheté 🎉':'Effet acheté 🎉');
+     for(const i of (data.ids||[])){const it=item(i);if(it)await fxEquip(it.kind,it.id)}
+     draw();
+    }catch(x){toast(fxMsg(x));t.disabled=false}
+   }
+  };
+  await fxLoad(true);
+  if(sh.isConnected&&box()){
+   if(!FXM.cat){box().innerHTML='<p class="xpmu">Boutique indisponible sans connexion</p>';return}
+   draw();
+  }
+ }
 
  /* passage de rang : confettis, halo, annonce au groupe */
  function confetti(host){
@@ -12418,7 +12554,7 @@ html[data-forced="1"] #s-chat :is(#chatList,#otkPin) .chat.otk:not(.hasbn)::afte
    <h4>Comment gagner de l'XP</h4>
    <ul class="xpways"><li>Ouvrir VYRO chaque jour <b>+10</b></li><li>Regarder 5 minutes d'épisode <b>+5</b> <small>(max 100 par jour)</small></li><li>Finir un épisode <b>+20</b> <small>(max 100 par jour)</small></li><li>Envoyer un message <b>+1</b> <small>(max 30 par jour)</small></li><li>Noter un salon <b>+10</b></li><li>Ajouter à Ma liste <b>+5</b></li></ul>
    <p class="xpmu">Chaque nouveau rang te donne des BeeCoins gratuits.</p>
-   <h4>Animations de rang</h4><p class="xpmu">Dans les groupes, les rangs Fan et plus ont un cadre lumineux. Les 3 plus hauts rangs ont droit à un bandeau d'entrée.</p><button type="button" class="xpcta rkpv" data-xpprev>✨ Voir un aperçu</button></div>`);
+   <h4>Animations de rang</h4><p class="xpmu">Dans les groupes, les rangs Fan et plus ont un cadre lumineux. Les 3 plus hauts rangs ont droit à un bandeau d'entrée.</p><button type="button" class="xpcta rkpv" data-xpprev>✨ Voir un aperçu</button><button type="button" class="xpcta rkpv rkshop" data-fxshop>🛍 Boutique d'effets</button></div>`);
   const sh=document.getElementById('sh');
   sh.onclick=e=>{const b=e.target.closest('#xpSeg [data-w]');if(!b)return;TW=b.dataset.w==='1';sh.querySelectorAll('#xpSeg button').forEach(k=>k.classList.toggle('cur',k===b));top()};
   top();
@@ -12440,6 +12576,7 @@ html[data-forced="1"] #s-chat :is(#chatList,#otkPin) .chat.otk:not(.hasbn)::afte
  document.addEventListener('click',e=>{
   if(e.target.closest('[data-xplus]')){e.stopPropagation();try{closeSheet()}catch(x){}try{openPlus()}catch(x){}return}
   if(e.target.closest('[data-xpprev]')){e.stopPropagation();preview();return}
+  if(e.target.closest('[data-fxshop]')){e.stopPropagation();try{closeSheet()}catch(x){}setTimeout(openFxShop,260);return}
   if(e.target.closest('.xpc,.xpu'))openRank();
  },true);
 
@@ -12451,7 +12588,7 @@ html[data-forced="1"] #s-chat :is(#chatList,#otkPin) .chat.otk:not(.hasbn)::afte
   let done=false;try{done=localStorage.getItem(k)===d}catch(e){}
   if(!done)add('login').then(r=>{if(r)try{localStorage.setItem(k,d)}catch(e){}});
  },1500);
- window.VXP={add,msg,cardHTML,fillUser,fillAnimes,openRank,load,preview,showBanner,rkOf};
+ window.VXP={add,msg,cardHTML,fillUser,fillAnimes,openRank,load,preview,showBanner,rkOf,openShop:openFxShop,fxLoad};
 
  const st=document.createElement('style');
  st.textContent=`.xpc{margin:18px 19px 0;padding:14px 16px;border-radius:18px;background:var(--card);border:1px solid var(--line);cursor:pointer;-webkit-tap-highlight-color:transparent}
@@ -12558,6 +12695,63 @@ html[data-forced="1"] #s-chat :is(#chatList,#otkPin) .chat.otk:not(.hasbn)::afte
 @keyframes rkfall{0%{opacity:1;transform:translateY(0) rotate(0)}100%{opacity:.9;transform:translateY(105vh) rotate(var(--r))}}
 .rkpv{margin-top:14px}`;
  document.head.appendChild(st2);
+ const st3=document.createElement('style');
+ const FS=(n,css,af,afc)=>`#s-thread .tmsgs .b .dav.fxf-${n}::before,.fxprev.fxf-${n}::before{content:"";position:absolute;inset:-4px;border-radius:50%;opacity:1;${css}}
+#s-thread .tmsgs .b .dav.fxf-${n}::after,.fxprev.fxf-${n}::after{content:"${af}";position:absolute;z-index:2;font-size:15px;line-height:1;pointer-events:none;right:-7px;top:-7px;${afc||''}}`;
+ st3.textContent=`
+#s-thread .tmsgs .b .dav.fxf .av,.fxprev .av{position:relative;z-index:1;box-shadow:0 0 0 2px var(--sheet,#fff)!important}
+.fxprev{position:relative;width:48px;height:48px;margin:8px auto}.fxprev.big{width:84px;height:84px;margin:16px auto}
+.fxprev .av{width:100%!important;height:100%!important}
+`+[
+ FS('flame','background:conic-gradient(from 0deg,#ff3d00,#ffb300,#ff3d00,#ffd54f,#ff3d00);box-shadow:0 0 14px #ff6d00;animation:rksp 2.2s linear infinite,rkfk .5s steps(3) infinite','🔥','animation:rkpu 1.2s ease-in-out infinite'),
+ FS('thunder','background:conic-gradient(#3aa0ff,#fff,#3aa0ff,#7fd0ff,#fff,#3aa0ff);box-shadow:0 0 14px #3aa0ff;animation:rksp 1.1s linear infinite,rkfk .35s steps(2) infinite','⚡','animation:rkfk .4s steps(2) infinite'),
+ FS('sakura','background:linear-gradient(135deg,#ffc2dd,#ff7eb6,#ffc2dd);box-shadow:0 0 14px #ff9ccb;animation:rkpu 2.4s ease-in-out infinite','🌸','animation:rksway 2.6s ease-in-out infinite'),
+ FS('ice','background:conic-gradient(#aaf0ff,#fff,#66ccff,#fff,#aaf0ff);box-shadow:0 0 14px #7fe0ff;animation:rksp 4s linear infinite','❄️','animation:rksp 6s linear infinite'),
+ FS('galaxy','background:conic-gradient(#6a2cff,#ff4fd8,#2bd2ff,#6a2cff);box-shadow:0 0 16px #8a4dff;animation:rksp 3s linear infinite','✨','animation:rkpu 1.4s ease-in-out infinite'),
+ FS('crown','background:linear-gradient(135deg,#fff1a8,#ffb300 50%,#fff1a8);box-shadow:0 0 14px #ffc83d;animation:rkpu 2s ease-in-out infinite','👑','right:auto;left:50%;top:-18px;font-size:19px;margin-left:-9px;transform:rotate(-8deg)'),
+ FS('dragon','inset:-5px;background:conic-gradient(#ff1744,#ffd600,#ff1744,#ffd600,#ff1744);box-shadow:0 0 18px #ff1744;animation:rksp 1.5s linear infinite,rkfk .45s steps(3) infinite','🐉','font-size:17px;animation:rkpu 1.3s ease-in-out infinite')
+].join('\n')+`
+@keyframes rkfk{0%,100%{filter:brightness(1)}35%{filter:brightness(1.55)}65%{filter:brightness(.85)}}
+@keyframes rksway{0%,100%{transform:rotate(-14deg)}50%{transform:rotate(14deg)}}
+/* bandeaux d'entrée achetés */
+.rkban em{position:absolute;font-style:normal;font-size:15px;opacity:0;pointer-events:none}
+.rkban.rkx-bolt{background:linear-gradient(100deg,#050b24,#0b3a8f 60%,#35a7ff 150%);border-color:#7fd0ff}
+.rkban.rkx-bolt::after{content:"";position:absolute;inset:0;background:#fff;opacity:0;animation:rkfl 1.1s .3s 3}
+.rkban.rkx-bolt em{animation:rkfk2 .9s steps(2) infinite}
+.rkban.rkx-petals{background:linear-gradient(100deg,#4a1330,#c43c82 70%,#ff9ccb 160%);border-color:#ffb0d3}
+.rkban.rkx-petals em{animation:rkpf 2.6s ease-in infinite}
+.rkban.rkx-fire{background:linear-gradient(100deg,#3a0a00,#ff4d00 70%,#ffb300 160%);border-color:#ffb300}
+.rkban.rkx-fire em{animation:rkfr 1.8s ease-out infinite}
+.rkban.rkx-portal{background:linear-gradient(100deg,#0a0420,#2a0f66 80%);border-color:#a05cff}
+.rkban.rkx-portal::before{content:"";position:absolute;left:-34px;top:50%;width:150px;height:150px;margin-top:-75px;border-radius:50%;background:conic-gradient(#7b2dff,#00e5ff,#ff4fd8,#7b2dff);filter:blur(12px);opacity:.7;animation:rksp 2s linear infinite}
+.rkban.rkx-portal .rke{animation:rksp 1.6s linear infinite}
+.rkban.rkx-portal em{animation:rktw2 1.6s ease-in-out infinite}
+.rkban.rkx-shadow{background:linear-gradient(100deg,#000,#1b0b33 70%,#3b1a63 150%);border-color:#7b3fe4}
+.rkban.rkx-shadow::before{content:"";position:absolute;left:-20%;top:-30%;width:70%;height:160%;background:radial-gradient(closest-side,rgba(140,90,255,.45),transparent);filter:blur(10px);animation:rkfog 3s ease-in-out infinite alternate}
+.rkban.rkx-shadow em{animation:rkdr 2.4s ease-in-out infinite}
+@keyframes rkfl{0%,100%{opacity:0}8%{opacity:.85}14%{opacity:0}22%{opacity:.5}30%{opacity:0}}
+@keyframes rkfk2{0%{opacity:0;transform:scale(.6)}50%{opacity:1;transform:scale(1.3)}}
+@keyframes rkpf{0%{transform:translate(0,-14px) rotate(0);opacity:0}15%{opacity:1}100%{transform:translate(34px,64px) rotate(220deg);opacity:0}}
+@keyframes rkfr{0%{transform:translateY(26px) scale(.6);opacity:0}30%{opacity:1}100%{transform:translateY(-34px) scale(1.1);opacity:0}}
+@keyframes rktw2{0%,100%{opacity:0;transform:scale(.3)}50%{opacity:1;transform:scale(1.3)}}
+@keyframes rkfog{from{transform:translateX(-10%)}to{transform:translateX(150%)}}
+@keyframes rkdr{0%{transform:translateX(-20px);opacity:0}30%{opacity:.9}100%{transform:translateX(80px);opacity:0}}
+/* boutique d'effets */
+.fxg{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.fxc{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 8px 10px;border-radius:16px;background:var(--card);border:1px solid var(--line);color:var(--text);text-align:center;overflow:hidden}
+.fxc b{font-size:14.5px}.fxc small{color:var(--muted);font-size:12.5px;display:flex;align-items:center;gap:4px}.fxc small s{opacity:.55}
+.fxc.pk{grid-column:1/-1}.fxc .pv,.fxdt .pv{display:flex;gap:14px;align-items:center;justify-content:center;width:100%}
+.fxc .pv .fxbn{width:56%}
+.fxbn{width:100%;pointer-events:none}
+.fxbn .rkban{position:relative;left:auto;right:auto;top:auto;animation:none;padding:7px 10px;border-radius:12px;gap:8px;min-height:42px}
+.fxbn .rkban .rke{font-size:22px}.fxbn .rkban b{font-size:11.5px}.fxbn .rkban small{font-size:8.5px}
+.fxdt{display:flex;flex-direction:column;gap:12px;align-items:stretch}
+.fxdt .fxbn .rkban{padding:12px 16px;min-height:62px;animation:none}.fxdt .fxbn .rkban .rke{font-size:34px}.fxdt .fxbn .rkban b{font-size:16px}.fxdt .fxbn .rkban small{font-size:11px}
+.fxpl{align-self:center}
+.rkshop{margin-top:10px;background:var(--card2)!important;color:var(--text)!important}
+`;
+ document.head.appendChild(st3);
+ try{const rb=document.getElementById('rowBn');if(rb&&!document.getElementById('rowFx')){rb.insertAdjacentHTML('afterend',`<div class="row" id="rowFx"><span class="ri">${I('image')}</span><div class="rt"><b>Boutique d’effets</b><small>Cadres, bandeaux d’entrée, packs</small></div><span class="ico mut">${I('chev')}</span></div>`);document.getElementById('rowFx').onclick=()=>openFxShop()}}catch(e){}
 })();
 
 /* v80 : mise à jour « prête » (la nouvelle version est déjà téléchargée en arrière-plan, on l'applique d'une touche) */
