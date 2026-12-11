@@ -1407,7 +1407,7 @@ i.lk .ic{width:13px;height:13px}
   </div>
   <div class="card" style="margin-top:14px">
    <div class="row" data-go="logout"><span class="ri" data-i="back"></span><div class="rt"><b>Se déconnecter</b></div></div>
-   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 139</p>
+   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 140</p>
   </div>
  </div>
 </section>
@@ -12969,7 +12969,7 @@ html[data-forced="1"] #s-chat :is(#chatList,#otkPin) .chat.otk:not(.hasbn)::afte
   requestAnimationFrame(f)};
  const rep=()=>{
   const n=navigator,ua=(n.userAgent.match(/Chrome\/(\d+)/)||[])[1]||'?';
-  const lines=['VYRO '+((document.getElementById('appV')||{}).textContent||'').replace('VYRO · ',''),'Mode : '+label(),'Cœurs : '+(n.hardwareConcurrency||'?')+' · RAM : '+(n.deviceMemory||'?')+' Go · Chrome/WebView '+ua,'Écran : '+screen.width+'×'+screen.height+' · densité '+(devicePixelRatio||1)];
+  const lines=['VYRO '+((document.getElementById('appV')||{}).textContent||'').replace('VYRO · ',''),'Mode : '+label(),'Temps réel : '+(window.vyroRT?window.vyroRT():'?'),'Cœurs : '+(n.hardwareConcurrency||'?')+' · RAM : '+(n.deviceMemory||'?')+' Go · Chrome/WebView '+ua,'Écran : '+screen.width+'×'+screen.height+' · densité '+(devicePixelRatio||1)];
   if(LAG.length){lines.push('Saccades :');LAG.slice(-10).reverse().forEach(l=>lines.push(' - '+l.d+' ms · '+l.w+(l.sl?' (mise en page '+l.sl+' ms)':'')+' · écran '+l.s+(l.at!=null?' · à '+l.at+' s':'')+(l.tap?' · après toucher '+l.tap:'')+' · '+l.dom+' éléments'))}else lines.push('Aucune saccade importante détectée');
   return lines.join('\n');
  };
@@ -13006,6 +13006,95 @@ html.lite .rkban em,html.lite .rkban u,html.lite .rkban .rksh{display:none!impor
 html.lite .fxprev::before,html.lite .fxprev::after{animation:none!important}
 .flurep{margin:10px 0 0;padding:10px 12px;border-radius:12px;background:var(--card2);color:var(--text);font:12.5px/1.5 ui-monospace,monospace;white-space:pre-wrap;word-break:break-word}`;
  document.head.appendChild(st);
+})();
+
+/* ===== v140 : temps réel Cloudflare (Durable Object) avec repli automatique sur Supabase Realtime ===== */
+(()=>{
+ const _sub=subscribe,_ic=initCalls;
+ let ws=null,up=false,url=null,urlAt=0,tries=0,rtm=null,pingT=null,pongT=null,helloT=null;
+ const dropSb=()=>{
+  try{if(chan){sb.removeChannel(chan);chan=null}}catch(e){}
+  try{if(sigChan){sb.removeChannel(sigChan);sigChan=null}}catch(e){}
+ };
+ const handle=m=>{
+  if(!m||!me)return;
+  switch(m.t){
+   case 'msg':if(m.r)onMsg({new:m.r});break;
+   case 'del':if(m.id!==undefined&&PEND[m.id]!==undefined)markDelivered([m.id]);break;
+   case 'read':{const n=m.r;
+    if(n&&cur&&n.conversation_id===cur.id&&n.user_id!==me.id&&cur.type!=='group'){const t=Date.parse(n.last_read_at)||0;if(t>peerRead){peerRead=t;renderMsgs()}}
+    break}
+   case 'sig':if(m.r)onSignal(m.r);break;
+   case 'sync':syncInbox();break;
+  }
+ };
+ const stopPing=()=>{clearInterval(pingT);clearTimeout(pongT);pingT=null};
+ const ping=()=>{
+  if(!ws||ws.readyState!==1)return;
+  try{ws.send('ping')}catch(e){return}
+  clearTimeout(pongT);pongT=setTimeout(()=>{try{ws&&ws.close()}catch(e){}},12000);
+ };
+ const schedule=()=>{
+  clearTimeout(rtm);
+  if(!me)return;
+  const d=Math.min(120000,1000*Math.pow(2,Math.min(tries,7)))*(0.7+Math.random()*0.6);
+  tries++;rtm=setTimeout(open,d);
+ };
+ async function getUrl(){
+  if(url!==null&&Date.now()-urlAt<600000)return url;
+  try{const {data,error}=await sb.rpc('vyro_rt_info');url=error?'':(typeof data==='string'?data:'')}catch(e){url=''}
+  urlAt=Date.now();return url;
+ }
+ async function open(){
+  clearTimeout(rtm);
+  if(!me||ws)return;
+  const u=await getUrl();
+  if(!u||ws||!me)return;               /* désactivé : on reste sur Supabase */
+  let tok=null;
+  try{const r=await sb.auth.getSession();tok=r&&r.data&&r.data.session&&r.data.session.access_token}catch(e){}
+  if(!tok){schedule();return}
+  let w;
+  try{w=new WebSocket(u.replace(/^http/,'ws').replace(/\/+$/,'')+'/ws?token='+encodeURIComponent(tok))}catch(e){schedule();return}
+  ws=w;w._uid=me.id;
+  clearTimeout(helloT);helloT=setTimeout(()=>{try{w.close()}catch(e){}},9000);
+  w.onmessage=ev=>{
+   if(ev.data==='pong'){clearTimeout(pongT);return}
+   let m=null;try{m=JSON.parse(ev.data)}catch(e){return}
+   if(m&&m.t==='hi'){
+    clearTimeout(helloT);tries=0;
+    if(!up){up=true;dropSb();try{syncInbox()}catch(e){}try{pendingInvites()}catch(e){}}
+    stopPing();pingT=setInterval(()=>{
+     if(!me||(ws&&ws._uid!==me.id)){try{ws&&ws.close()}catch(e){}return}
+     if(!document.hidden)ping();
+    },50000);
+    return;
+   }
+   try{handle(m)}catch(e){}
+  };
+  w.onclose=()=>{
+   clearTimeout(helloT);
+   if(ws===w)ws=null;
+   const was=up;up=false;stopPing();
+   if(was){try{_sub()}catch(e){}try{_ic()}catch(e){}}   /* repli immédiat sur Supabase */
+   schedule();
+  };
+  w.onerror=()=>{try{w.close()}catch(e){}};
+ }
+ subscribe=function(){
+  if(up){dropSb();try{syncInbox()}catch(e){}return}
+  try{_sub()}catch(e){}
+  open();
+ };
+ initCalls=function(){
+  if(up){try{if(sigChan){sb.removeChannel(sigChan);sigChan=null}}catch(e){}try{pendingInvites()}catch(e){}return}
+  _ic();
+ };
+ document.addEventListener('visibilitychange',()=>{
+  if(document.hidden||!me)return;
+  if(!ws){tries=0;open()}else if(up)ping();
+ });
+ addEventListener('online',()=>{if(me&&!ws){tries=0;open()}});
+ window.vyroRT=()=>up?'Cloudflare ✓':(url?'Supabase (repli)':'Supabase');
 })();
 
 /* ---------- démarrage ---------- */
