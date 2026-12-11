@@ -1407,7 +1407,7 @@ i.lk .ic{width:13px;height:13px}
   </div>
   <div class="card" style="margin-top:14px">
    <div class="row" data-go="logout"><span class="ri" data-i="back"></span><div class="rt"><b>Se déconnecter</b></div></div>
-   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 138</p>
+   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 139</p>
   </div>
  </div>
 </section>
@@ -12947,10 +12947,12 @@ html[data-forced="1"] #s-chat :is(#chatList,#otkPin) .chat.otk:not(.hasbn)::afte
  /* 2) collecte des saccades (images longues) pour le diagnostic */
  const LAG=[];
  try{
-  const push=(d,what)=>{LAG.push({t:Date.now(),d:Math.round(d),w:String(what||'').slice(0,90)});if(LAG.length>40)LAG.shift()};
+  let TAP={t:-1e9,w:''};
+  addEventListener('pointerdown',ev=>{try{const el=ev.target&&ev.target.closest?ev.target.closest('button,a,[id],.row,.chat,.card'):null;TAP={t:performance.now(),w:el?((el.id?'#'+el.id:'')||('.'+String(el.className&&el.className.baseVal!==undefined?el.className.baseVal:el.className||'').split(' ')[0])||el.tagName).slice(0,28):'?'}}catch(x){}},{capture:true,passive:true});
+  const push=(d,what,ex)=>{ex=ex||{};LAG.push({t:Date.now(),d:Math.round(d),w:String(what||'').slice(0,60),sl:ex.sl,s:(typeof curScreen!=='undefined'?curScreen:'?'),at:ex.at,tap:ex.tap,dom:document.getElementsByTagName('*').length});if(LAG.length>40)LAG.shift()};
   if(window.PerformanceObserver){
    let ok=false;
-   try{new PerformanceObserver(l=>l.getEntries().forEach(e=>{if(e.duration<90)return;const sc=(e.scripts||[]).slice().sort((a,b)=>b.duration-a.duration)[0];push(e.duration,sc?((sc.sourceFunctionName||String(sc.invoker||sc.type||'script').replace(/^https?:\/\/[^/]+\//,''))+(sc.sourceFunctionName&&sc.invoker?' · '+String(sc.invoker).replace(/^https?:\/\/[^/]+\//,''):'')):'rendu')})).observe({type:'long-animation-frame',buffered:true});ok=true}catch(e){}
+   try{new PerformanceObserver(l=>l.getEntries().forEach(e=>{if(e.duration<90)return;const sc=(e.scripts||[]).slice().sort((a,b)=>b.duration-a.duration)[0];const end=e.startTime+e.duration,sl=e.styleAndLayoutStart?Math.round(end-e.styleAndLayoutStart):0,dt=e.startTime-TAP.t;push(e.duration,sc?((sc.sourceFunctionName||String(sc.invoker||sc.type||'script').replace(/^https?:\/\/[^/]+\//,''))+(sc.sourceFunctionName&&sc.invoker?' · '+String(sc.invoker).replace(/^https?:\/\/[^/]+\//,''):'')):'rendu',{sl:sl,at:Math.round(e.startTime/1000),tap:(dt>-100&&dt<1500)?TAP.w:''})})).observe({type:'long-animation-frame',buffered:true});ok=true}catch(e){}
    if(!ok)try{new PerformanceObserver(l=>l.getEntries().forEach(e=>{if(e.duration>=90)push(e.duration,'tâche longue')})).observe({entryTypes:['longtask']})}catch(e){}
   }
  }catch(e){}
@@ -12968,7 +12970,7 @@ html[data-forced="1"] #s-chat :is(#chatList,#otkPin) .chat.otk:not(.hasbn)::afte
  const rep=()=>{
   const n=navigator,ua=(n.userAgent.match(/Chrome\/(\d+)/)||[])[1]||'?';
   const lines=['VYRO '+((document.getElementById('appV')||{}).textContent||'').replace('VYRO · ',''),'Mode : '+label(),'Cœurs : '+(n.hardwareConcurrency||'?')+' · RAM : '+(n.deviceMemory||'?')+' Go · Chrome/WebView '+ua,'Écran : '+screen.width+'×'+screen.height+' · densité '+(devicePixelRatio||1)];
-  if(LAG.length){lines.push('Saccades :');LAG.slice(-8).reverse().forEach(l=>lines.push(' - '+l.d+' ms · '+l.w))}else lines.push('Aucune saccade importante détectée');
+  if(LAG.length){lines.push('Saccades :');LAG.slice(-10).reverse().forEach(l=>lines.push(' - '+l.d+' ms · '+l.w+(l.sl?' (mise en page '+l.sl+' ms)':'')+' · écran '+l.s+(l.at!=null?' · à '+l.at+' s':'')+(l.tap?' · après toucher '+l.tap:'')+' · '+l.dom+' éléments'))}else lines.push('Aucune saccade importante détectée');
   return lines.join('\n');
  };
  function openFluid(){
