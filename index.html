@@ -1135,6 +1135,15 @@ i.lk .ic{width:13px;height:13px}
 .accs button.sel{border-color:var(--text);transform:scale(1.08)}
 .shdr{font-size:12px;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted);margin:14px 2px 8px}
 @media (prefers-reduced-motion:reduce){#splash .spl,#splash svg,#splash small,.screen.on .chat,.screen.on .row,.screen.on .card{animation:none!important}}
+#phP .phkl{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#phP .phk{position:absolute;transform:translate(-50%,-50%);color:transparent;pointer-events:auto;touch-action:none;line-height:1.15;white-space:nowrap;border-radius:10px;font-weight:800;-webkit-user-select:none;user-select:none}
+#phP .phk.sel{outline:2px dashed rgba(255,255,255,.95);outline-offset:1px}
+#phP .phsk{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;margin-bottom:6px}
+#phP .phsk button{border:0;background:rgba(255,255,255,.08);border-radius:10px;font-size:21px;padding:5px 0;line-height:1}
+#phP .phkr .dg{background:rgba(255,61,90,.2);color:#ff6b81;border:0;border-radius:10px;padding:9px 14px;font-weight:700;font-size:13px;flex:none}
+#phP .edpn{overflow-y:auto}#phP .phkr{margin-bottom:8px;align-items:center}
+#phP .phsk.bd{grid-template-columns:repeat(4,1fr)}#phP .phsk.bd button{font-size:12px;font-weight:800;color:#fff;padding:9px 2px}
+#phP #phKs{flex:1;margin-right:10px}
 </style>
 </head>
 <body>
@@ -1398,7 +1407,7 @@ i.lk .ic{width:13px;height:13px}
   </div>
   <div class="card" style="margin-top:14px">
    <div class="row" data-go="logout"><span class="ri" data-i="back"></span><div class="rt"><b>Se déconnecter</b></div></div>
-   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 136</p>
+   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 138</p>
   </div>
  </div>
 </section>
@@ -3511,7 +3520,7 @@ $('#camFile').onchange=e=>{
 async function storyFromFile(f){
  try{
   let blob,kind,dur=0;
-  if(String(f.type).startsWith('image/')){kind='image';blob=await fitJpeg(f,1080,1920)}
+  if(String(f.type).startsWith('image/')){phOpen([f],{story:true,back:true});return}
   else if(String(f.type).startsWith('video/')){
    if(f.size>MAX_VIDEO){toast('Vidéo trop lourde (max 20 Mo)');return}
    dur=await vidDur(f);if(dur>60){toast('Vidéo trop longue : 60 s maximum');return}
@@ -4008,6 +4017,7 @@ function addStorySheet(){
 }
 $('#pvStory').onclick=async()=>{
  if(!cap)return;
+ if(cap.type==='image'){const pf=capFile();closePreview(true);back();setTimeout(()=>phOpen([pf],{story:true}),320);return}
  const b=$('#pvStory'),old=b.innerHTML;b.disabled=true;b.textContent='Envoi…';
  try{
   let blob=cap.blob;const kind=cap.type;
@@ -6142,11 +6152,19 @@ function phDraw(x,W,H,P,S,t){
    x.fillStyle=S.pill&&S.col==='#000000'?'#000':S.col;if(!S.pill){x.shadowColor='rgba(0,0,0,.55)';x.shadowBlur=fs*.15}
    x.fillText(ln,cx,y);x.shadowBlur=0});
  }
+ (S.stk||[]).forEach(k=>{
+  const fs=k.s*H;x.textAlign='center';x.textBaseline='middle';
+  if(k.b){x.font='800 '+fs+'px Inter,system-ui,sans-serif';const w=x.measureText(k.t).width+fs*.9,h=fs*1.45;x.fillStyle='#fff';x.beginPath();x.roundRect?x.roundRect(k.x*W-w/2,k.y*H-h/2,w,h,h/2):x.rect(k.x*W-w/2,k.y*H-h/2,w,h);x.fill();x.fillStyle='#111';x.fillText(k.t,k.x*W,k.y*H+fs*.04)}
+  else{x.font=fs+'px "Apple Color Emoji","Noto Color Emoji","Segoe UI Emoji",system-ui,sans-serif';x.fillStyle='#fff';x.fillText(k.t,k.x*W,k.y*H)}
+ });
 }
-async function phOpen(files){
+const PH_STK=['😍','😂','🔥','💯','❤️','✨','😎','🥺','😭','🎉','👏','💀','🌸','⚡','👑','🍥','🎌','⭐','💥','🙏','🤩','😱','💜','🫶'];
+const PH_BDG=['NOUVEAU','OTAKU 🔥','VYRO','MDR'];
+async function phOpen(files,opt){
+ opt=opt||{};
  const old=$('#phP');if(old)old.remove();
  const canFx=(()=>{try{return 'filter' in document.createElement('canvas').getContext('2d')}catch(e){return false}})();
- const S={dur:3,move:'none',fx:'orig',canFx,txt:'',col:'#ffffff',pill:false,fs:.07,tx:.5,ty:.5,tool:'ph',sel:0,mvol:.7,music:null};
+ const S={dur:3,move:'none',fx:'orig',canFx,txt:'',col:'#ffffff',pill:false,fs:.07,tx:.5,ty:.5,tool:opt.story?'stk':'ph',sel:0,mvol:.7,music:null,stk:[],ks:-1};
  const P=[];
  const addFiles=async fl=>{
   for(const f of fl){if(P.length>=10){toast('10 photos maximum');break}
@@ -6154,28 +6172,43 @@ async function phOpen(files){
    try{const cv=await phLoad(f);const th=document.createElement('canvas');th.width=60;th.height=76;phCover(th.getContext('2d'),cv,60,76);P.push({cv,bg:phBg(cv,360,640),th:th.toDataURL('image/jpeg',.6)})}catch(e){toast('Photo illisible')}}
  };
  const el=document.createElement('div');el.id='phP';el.className='edP2';
- el.innerHTML=`<div class="edtop"><button type="button" class="edx" id="phX" aria-label="Fermer">✕</button><b>Photos</b><span></span></div>
- <div class="edst" id="phSt"><div class="edw" id="phW"><canvas id="phC" width="360" height="640"></canvas><div class="edt" id="phT" hidden></div></div>
+ el.innerHTML=`<div class="edtop"><button type="button" class="edx" id="phX" aria-label="Fermer">✕</button><b>${opt.story?'Ma story':'Photos'}</b><span></span></div>
+ <div class="edst" id="phSt"><div class="edw" id="phW"><canvas id="phC" width="360" height="640"></canvas><div class="edt" id="phT" hidden></div><div class="phkl" id="phK"></div></div>
   <div class="edtb" id="phTb">
-   <button type="button" data-t="ph"><i>▦</i>Photos</button>
+   ${opt.story?'':'<button type="button" data-t="ph"><i>▦</i>Photos</button>'}
    ${canFx?'<button type="button" data-t="fx"><i>◐</i>Filtres</button>':''}
    <button type="button" data-t="text"><i>Aa</i>Texte</button>
-   <button type="button" data-t="mus"><i>♫</i>Musique</button>
+   <button type="button" data-t="stk"><i>☺</i>Stickers</button>
+   ${opt.story?'':'<button type="button" data-t="mus"><i>♫</i>Musique</button>'}
   </div></div>
  <div class="edpn" id="phPn"></div>
- <div class="edft"><button class="cta" id="phNext">Suivant</button></div>
- <div class="edbusy" id="phBusy" hidden><div><div class="edsp"></div><b id="phPc">0%</b><span>Préparation de tes photos…<br>Garde l’appli ouverte</span><button type="button" id="phCancel">Annuler</button></div></div>
+ <div class="edft"><button class="cta" id="phNext">${opt.story?'Publier ma story':'Suivant'}</button></div>
+ <div class="edbusy" id="phBusy" hidden><div><div class="edsp"></div><b id="phPc">0%</b><span>${opt.story?'Publication de ta story…':'Préparation de tes photos…'}<br>Garde l’appli ouverte</span><button type="button" id="phCancel">Annuler</button></div></div>
  <input type="file" id="phFile" accept="image/*" multiple hidden>`;
  $('#app').appendChild(el);requestAnimationFrame(()=>el.classList.add('on'));
  await addFiles(files);
  if(!P.length){el.remove();toast('Choisis des photos');return}
+ if(opt.story&&S.tool==='stk'&&false)S.tool='stk';
  const C=$('#phC'),x=C.getContext('2d'),W=$('#phW'),T=$('#phT'),St=$('#phSt'),Pn=$('#phPn');
  let raf=0,t0=performance.now(),run=true;
  const close=()=>{run=false;cancelAnimationFrame(raf);muStop();el.classList.remove('on');setTimeout(()=>el.remove(),200)};
  const loop=()=>{if(!run)return;phDraw(x,C.width,C.height,P,S,Math.min(S.sel,P.length-1)*S.dur+.01);raf=requestAnimationFrame(loop)};
- const fit=()=>{const bw=St.clientWidth-64,bh=St.clientHeight-12,k=Math.min(bw/9,bh/16);W.style.width=Math.floor(9*k)+'px';W.style.height=Math.floor(16*k)+'px';drawTxt()};
+ const fit=()=>{const bw=St.clientWidth-64,bh=St.clientHeight-12,k=Math.min(bw/9,bh/16);W.style.width=Math.floor(9*k)+'px';W.style.height=Math.floor(16*k)+'px';drawTxt();try{drawK()}catch(e){}};
  const drawTxt=()=>{T.hidden=!S.txt;if(!S.txt)return;T.textContent=S.txt;T.style.fontSize=(S.fs*W.clientHeight)+'px';T.style.left=(S.tx*100)+'%';T.style.top=(S.ty*100)+'%';
   T.style.color=S.col;T.classList.toggle('pill',S.pill);T.style.background=S.pill?(S.col==='#000000'?'#fff':'rgba(0,0,0,.55)'):'none';if(S.pill&&S.col==='#000000')T.style.color='#000'};
+ const K=$('#phK');
+ const kSize=k=>k.s*W.clientHeight;
+ const kStyle=(d,k)=>{d.style.left=(k.x*100)+'%';d.style.top=(k.y*100)+'%';d.style.fontSize=kSize(k)+'px';d.style.padding=(k.b?'.2':'.05')+'em '+(k.b?'.5':'.1')+'em'};
+ const drawK=()=>{
+  K.innerHTML='';
+  S.stk.forEach((k,i)=>{const d=document.createElement('div');d.className='phk'+(i===S.ks?' sel':'');d.textContent=k.t;d.dataset.i=i;kStyle(d,k);K.appendChild(d)});
+ };
+ {let dg=null;
+  K.addEventListener('pointerdown',e=>{const d=e.target.closest('.phk');if(!d)return;const i=+d.dataset.i,k=S.stk[i];if(!k)return;
+   S.ks=i;K.querySelectorAll('.phk').forEach(z=>z.classList.toggle('sel',z===d));dg={d,i,x:e.clientX,y:e.clientY,kx:k.x,ky:k.y};d.setPointerCapture(e.pointerId);if(S.tool==='stk')renderPanel()});
+  K.addEventListener('pointermove',e=>{if(!dg)return;const r=W.getBoundingClientRect(),k=S.stk[dg.i];if(!k)return;
+   k.x=Math.min(.97,Math.max(.03,dg.kx+(e.clientX-dg.x)/r.width));k.y=Math.min(.97,Math.max(.03,dg.ky+(e.clientY-dg.y)/r.height));kStyle(dg.d,k)});
+  const up=()=>{dg=null};K.addEventListener('pointerup',up);K.addEventListener('pointercancel',up)}
  /* le texte est dessiné par le canvas : l'overlay n'est qu'un guide de déplacement transparent */
  T.style.opacity='0';
  let drag=null;
@@ -6207,6 +6240,14 @@ async function phOpen(files){
    $('#phIn').oninput=e=>{S.txt=e.target.value;drawTxt()};$('#phFs').oninput=e=>{S.fs=e.target.value/1000;drawTxt()};
    $('#phPl').onclick=e=>{S.pill=!S.pill;e.currentTarget.classList.toggle('on',S.pill);drawTxt()};
    Pn.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{S.col=b.dataset.c;Pn.querySelectorAll('[data-c]').forEach(z=>z.classList.toggle('on',z===b));drawTxt()});
+  }else if(S.tool==='stk'){
+   const k=S.stk[S.ks];
+   Pn.innerHTML=`${k?`<div class="edrow phkr"><input type="range" id="phKs" min="40" max="320" value="${Math.round(k.s*(k.b?2500:1000))}" aria-label="Taille"><button type="button" id="phKd" class="dg">Supprimer</button></div>`:'<p class="edhint">Touche un sticker pour l’ajouter, puis glisse-le sur la photo</p>'}<div class="phsk">${PH_STK.slice(0,16).map(e=>`<button type="button" data-k="${e}">${e}</button>`).join('')}</div><div class="phsk bd">${PH_BDG.map(e=>`<button type="button" data-b="${esc(e)}">${esc(e)}</button>`).join('')}</div>`;
+   const add=(t,b)=>{if(S.stk.length>=12){toast('12 stickers maximum');return}S.stk.push({t,b:!!b,x:.5,y:.4+Math.random()*.2,s:b?.04:.1});S.ks=S.stk.length-1;drawK();renderPanel()};
+   Pn.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>add(b.dataset.k,false));
+   Pn.querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>add(b.dataset.b,true));
+   const ks=$('#phKs');if(ks)ks.oninput=e=>{const q=S.stk[S.ks];if(!q)return;q.s=e.target.value/(q.b?2500:1000);const d=K.querySelector('.phk.sel');if(d)kStyle(d,q)};
+   const kd=$('#phKd');if(kd)kd.onclick=()=>{S.stk.splice(S.ks,1);S.ks=-1;drawK();renderPanel()};
   }else if(S.tool==='mus'){
    muPanel(Pn,S,()=>Math.max(4,total()),()=>{});
   }
@@ -6225,6 +6266,12 @@ async function phOpen(files){
   muStop();run=false;cancelAnimationFrame(raf);
   $('#phBusy').hidden=false;
   const out=await phExportPhotos(P,S,p=>{$('#phPc').textContent=Math.round(p*100)+'%'},()=>cancel);
+  if(opt.story){
+   if(!out){$('#phBusy').hidden=true;cancel=false;run=true;loop();return}
+   try{await publishStory(out[0],'image',0,()=>{});toast('Story publiée ✅');$('#phBusy').hidden=true;close();if(opt.back)back()}
+   catch(x){$('#phBusy').hidden=true;run=true;loop();toast('Publication impossible, réessaie')}
+   return;
+  }
   let aud=null;
   if(out&&S.music){try{aud=await phAudio(S.music,S.mvol)}catch(e){aud=null}}
   $('#phBusy').hidden=true;
@@ -12233,8 +12280,8 @@ html[data-forced="1"] #s-chat :is(#chatList,#otkPin) .chat.otk:not(.hasbn)::afte
  const rkOf=uid=>(me&&uid===me.id)?rkMine():(RKC[uid]?RKC[uid].r:0);
  const rkInfo=id=>RK.find(x=>x.id===id)||null;
  /* v132 : effets achetés (cadres + bandeaux d'entrée) */
- const FXF={flame:'🔥',thunder:'⚡',sakura:'🌸',ice:'❄️',galaxy:'✨',crown:'👑',dragon:'🐉'};
- const FXE={bolt:{ic:'⚡',pt:'⚡',col:'#35a7ff'},petals:{ic:'🌸',pt:'🌸',col:'#ff7eb6'},fire:{ic:'🔥',pt:'🔥',col:'#ff6a00'},portal:{ic:'🌀',pt:'✨',col:'#a05cff'},shadow:{ic:'🌑',pt:'💨',col:'#7b3fe4'}};
+ const FXF={flame:'🔥',thunder:'⚡',sakura:'🌸',ice:'❄️',galaxy:'✨',crown:'👑',dragon:'🐉',neon:'💠',toxic:'☣️',rainbow:'🌈'};
+ const FXE={bolt:{ic:'⚡',pt:'⚡',col:'#35a7ff'},petals:{ic:'🌸',pt:'🌸',col:'#ff7eb6'},fire:{ic:'🔥',pt:'🔥',col:'#ff6a00'},portal:{ic:'🌀',pt:'✨',col:'#a05cff'},shadow:{ic:'🌑',pt:'💨',col:'#7b3fe4'},matrix:{ic:'🟩',pt:'1',col:'#19e65a'},stars:{ic:'🌠',pt:'⭐',col:'#ffd54f'},ocean:{ic:'🌊',pt:'💧',col:'#29b6f6'}};
  const FXM={u:null,f:null,e:null,owned:new Set(),cat:null,bal:0,rank:0,t:0};
  function fxInit(){
   if(!me||FXM.u===me.id)return;FXM.u=me.id;
@@ -12248,7 +12295,7 @@ html[data-forced="1"] #s-chat :is(#chatList,#otkPin) .chat.otk:not(.hasbn)::afte
   if(!force&&FXM.cat&&Date.now()-FXM.t<60000)return;
   try{
    const {data,error}=await sb.rpc('vyro_fx_catalog');if(error||!data)return;
-   FXM.cat={items:data.items||[],packs:data.packs||[]};FXM.owned=new Set(data.owned||[]);FXM.bal=+data.balance||0;FXM.rank=+data.rank||0;FXM.t=Date.now();
+   FXM.cat={items:data.items||[],packs:data.packs||[],deal:data.deal||null};FXM.owned=new Set(data.owned||[]);FXM.bal=+data.balance||0;FXM.rank=+data.rank||0;FXM.t=Date.now();
    const ch=(data.frame||null)!==FXM.f||(data.entry||null)!==FXM.e;
    FXM.f=data.frame||null;FXM.e=data.entry||null;fxSave();
    if(ch)redraw();
@@ -12348,7 +12395,7 @@ html[data-forced="1"] #s-chat :is(#chatList,#otkPin) .chat.otk:not(.hasbn)::afte
  uiIngest=async function(list,o){const r=await _ui.apply(this,arguments);try{rkMsgs(list,o)}catch(e){}return r};
 
  /* ===== boutique d'effets ===== */
- const fxMsg=e=>{const t=String((e&&e.message)||e||'');return /solde_insuffisant/.test(t)?'Solde insuffisant':/rang_requis/.test(t)?'Rang trop bas pour cet effet':/deja_possede/.test(t)?'Tu l’as déjà':/non_possede/.test(t)?'Tu ne possèdes pas cet effet':'Action impossible · réessaie'};
+ const fxMsg=e=>{const t=String((e&&e.message)||e||'');return /solde_insuffisant/.test(t)?'Solde insuffisant':/rang_requis/.test(t)?'Rang trop bas pour cet effet':/deja_possede/.test(t)?'Tu l’as déjà':/non_possede/.test(t)?'Tu ne possèdes pas cet effet':/destinataire_inconnu/.test(t)?'Pseudo introuvable':/pour_soi/.test(t)?'Choisis quelqu’un d’autre':'Action impossible · réessaie'};
  const fxName=()=>(me&&(me.display_name||me.username))||'Toi';
  function fxAv(sz){const nm=fxName();return av({name:nm,h:hue(nm),uid:me.id,avatar:me.avatar_url},sz,null)}
  async function fxEquip(kind,id){
@@ -12371,7 +12418,9 @@ html[data-forced="1"] #s-chat :is(#chatList,#otkPin) .chat.otk:not(.hasbn)::afte
    isEq=it=>it.kind==='frame'?FXM.f===it.id:FXM.e===it.id,
    lockR=it=>(it.min_rank||0)>FXM.rank,
    rkn=n=>(rkInfo(n)||{}).name||'Rang requis',
-   lab=it=>isEq(it)?'✓ Équipé':own(it.id)?'Possédé':lockR(it)?'🔒 '+esc(rkn(it.min_rank)):'<i class="bcn"></i>'+N(it.price),
+   dl=()=>{const d=FXM.cat&&FXM.cat.deal;return d&&item(d.id)?d:null},
+   pr=it=>{const d=dl();return d&&d.id===it.id?d.price:it.price},
+   lab=it=>isEq(it)?'✓ Équipé':own(it.id)?'Possédé':lockR(it)?'🔒 '+esc(rkn(it.min_rank)):'<i class="bcn"></i>'+N(pr(it))+(pr(it)<it.price?' <s>'+N(it.price)+'</s>':''),
    prev=(it,big,lite)=>it.kind==='frame'?`<div class="fxprev${big?' big':''} fxf-${it.id}">${fxAv(big?84:48)}</div>`:`<div class="fxbn"><div class="rkban rkx-${it.id}" style="--rc:${(FXE[it.id]||{}).col||'#a05cff'}">${banHTML(fxName(),0,it.id,lite)}</div></div>`;
   const head=()=>`<div class="bshead"><span>Choisis ton style</span><span class="bsb"><i class="bcn"></i>${N(FXM.bal)}</span></div>`;
   const grid=()=>{
@@ -12382,7 +12431,8 @@ html[data-forced="1"] #s-chat :is(#chatList,#otkPin) .chat.otk:not(.hasbn)::afte
     const its=cat.items.filter(i=>i.pack===pk.id),sum=its.reduce((a,i)=>a+i.price,0),all=its.length&&its.every(i=>own(i.id));
     return `<button type="button" class="fxc pk" data-pk="${esc(pk.id)}"><div class="pv">${its.map(i=>prev(i,false,true)).join('')}</div><b>${esc(pk.name)}</b><small>${all?'Possédé':`<i class="bcn"></i>${N(pk.price)} <s>${N(sum)}</s>`}</small></button>`}).join('');
    else body=cat.items.filter(i=>i.kind===tab).map(it=>`<button type="button" class="fxc" data-id="${esc(it.id)}">${prev(it,false,true)}<b>${esc(it.name)}</b><small>${lab(it)}</small></button>`).join('');
-   return head()+seg+`<div class="fxg">${body||'<p class="xpmu">Bientôt…</p>'}</div>`;
+   const d=dl(),di=d?item(d.id):null,deal=(di&&!own(di.id))?`<button type="button" class="fxdeal" data-dl="${esc(di.id)}"><span class="fxdb">-${d.pct}%</span><div class="fxdp">${prev(di,false,true)}</div><div class="fxdt2"><small>🔥 Offre du jour · jusqu’à minuit</small><b>${esc(di.name)}</b><span><i class="bcn"></i>${N(d.price)} <s>${N(di.price)}</s></span></div></button>`:'';
+   return head()+deal+seg+`<div class="fxg">${body||'<p class="xpmu">Bientôt…</p>'}</div>`;
   };
   const act=(label,attr,cls)=>`<button type="button" class="cta${cls?' '+cls:''}" ${attr}>${label}</button>`;
   const itemView=id=>{
@@ -12391,9 +12441,14 @@ html[data-forced="1"] #s-chat :is(#chatList,#otkPin) .chat.otk:not(.hasbn)::afte
    if(isEq(it))a=act('Retirer',`data-unq="${it.kind}"`,'alt');
    else if(own(it.id))a=act('Équiper',`data-eq="${esc(it.id)}"`);
    else if(lockR(it))a=act('🔒 Réservé · '+esc(rkn(it.min_rank)),'disabled','alt');
-   else if(FXM.bal<it.price)a=act('Il manque '+N(it.price-FXM.bal)+' BeeCoins · Recharger','data-rch','alt');
-   else a=act('Acheter · '+N(it.price)+' BeeCoins',`data-buy="${esc(it.id)}"`);
-   return `<div class="fxdt">${prev(it,true)}<div class="bpn"><b>${esc(it.name)}</b><span>${it.kind==='frame'?'Cadre de photo':'Bandeau d’entrée'}${own(it.id)?' · Tu le possèdes':''}</span></div>${it.kind==='entry'?'<button type="button" class="btn-o fxpl" data-play="'+esc(it.id)+'">▶ Voir l’animation</button>':''}<div class="bpa"><button type="button" class="btn-o" data-bk>← Retour</button>${a}</div></div>`;
+   else if(FXM.bal<pr(it))a=act('Il manque '+N(pr(it)-FXM.bal)+' BeeCoins · Recharger','data-rch','alt');
+   else a=act('Acheter · '+N(pr(it))+' BeeCoins',`data-buy="${esc(it.id)}"`);
+   const gf=(!lockR(it)||true)?`<button type="button" class="btn-o fxgf" data-gf="${esc(it.id)}">🎁 Offrir à un ami · ${N(pr(it))} <i class="bcn"></i></button>`:'';
+   return `<div class="fxdt">${prev(it,true)}<div class="bpn"><b>${esc(it.name)}</b><span>${it.kind==='frame'?'Cadre de photo':'Bandeau d’entrée'}${own(it.id)?' · Tu le possèdes':''}</span></div>${it.kind==='entry'?'<button type="button" class="btn-o fxpl" data-play="'+esc(it.id)+'">▶ Voir l’animation</button>':''}${gf}<div class="bpa"><button type="button" class="btn-o" data-bk>← Retour</button>${a}</div></div>`;
+  };
+  const giftView=id=>{
+   const it=item(id);if(!it)return grid();
+   return `<div class="fxdt">${prev(it,true)}<div class="bpn"><b>🎁 Offrir « ${esc(it.name)} »</b></div><p class="xpmu" style="text-align:center;margin:0">Tu paies ${N(pr(it))} BeeCoins, ton ami le reçoit tout de suite.</p><input type="text" class="fxgi" id="fxGu" placeholder="Pseudo de ton ami (ex : abee)" autocapitalize="none" autocomplete="off" maxlength="40"><div class="bpa"><button type="button" class="btn-o" data-bkit="${esc(id)}">← Retour</button><button type="button" class="cta" data-gsend="${esc(id)}">Offrir le cadeau</button></div></div>`;
   };
   const pkView=id=>{
    const pk=pack(id);if(!pk)return grid();
@@ -12407,9 +12462,24 @@ html[data-forced="1"] #s-chat :is(#chatList,#otkPin) .chat.otk:not(.hasbn)::afte
    const fr=its.find(i=>i.kind==='frame'),en=its.find(i=>i.kind==='entry');
    return `<div class="fxdt"><div class="pv">${fr?prev(fr,true):''}</div>${en?prev(en,false):''}<div class="bpn"><b>${esc(pk.name)}</b><span>${its.map(i=>esc(i.name)+(i.kind==='frame'?' (cadre)':' (bandeau)')).join(' + ')}</span></div>${en?'<button type="button" class="btn-o fxpl" data-play="'+esc(en.id)+'">▶ Voir le bandeau</button>':''}<div class="bpa"><button type="button" class="btn-o" data-bk>← Retour</button>${a}</div></div>`;
   };
-  const draw=()=>{const b=box();if(!b)return;b.innerHTML=sel?(sel.t==='pk'?pkView(sel.id):itemView(sel.id)):grid()};
+  const draw=()=>{const b=box();if(!b)return;b.innerHTML=sel?(sel.t==='pk'?pkView(sel.id):sel.t==='gf'?giftView(sel.id):itemView(sel.id)):grid()};
   sh.onclick=async e=>{
-   const t=e.target.closest('[data-t],.fxc,[data-bk],[data-play],[data-eq],[data-unq],[data-buy],[data-buypk],[data-rch]');if(!t||t.disabled)return;
+   const t=e.target.closest('[data-t],.fxc,.fxdeal,[data-gf],[data-bkit],[data-gsend],[data-bk],[data-play],[data-eq],[data-unq],[data-buy],[data-buypk],[data-rch]');if(!t||t.disabled)return;
+   if(t.dataset.dl){sel={t:'it',id:t.dataset.dl};draw();return}
+   if(t.dataset.gf){sel={t:'gf',id:t.dataset.gf};draw();return}
+   if(t.dataset.bkit){sel={t:'it',id:t.dataset.bkit};draw();return}
+   if(t.dataset.gsend){
+    const un=((sh.querySelector('#fxGu')||{}).value||'').trim();if(!un){toast('Écris le pseudo de ton ami');return}
+    if(!t.dataset.ok){t.dataset.ok='1';t.textContent='Confirmer l’envoi à @'+un.replace(/^@/,'');return}
+    t.disabled=true;
+    try{
+     const {data,error}=await sb.rpc('vyro_fx_gift',{p_item:t.dataset.gsend,p_username:un});
+     if(error||!data){toast(fxMsg(error));t.disabled=false;delete t.dataset.ok;t.textContent='Offrir le cadeau';return}
+     if(typeof data.balance==='number'){FXM.bal=data.balance;try{plSetBal(data.balance)}catch(x){}}
+     toast('Cadeau envoyé à @'+String(data.to||un).replace(/^@/,'')+' 🎁');sel={t:'it',id:t.dataset.gsend};draw();
+    }catch(x){toast(fxMsg(x));t.disabled=false}
+    return;
+   }
    if(t.dataset.t){tab=t.dataset.t;draw();return}
    if(t.dataset.pk){sel={t:'pk',id:t.dataset.pk};draw();return}
    if(t.classList.contains('fxc')&&t.dataset.id){sel={t:'it',id:t.dataset.id};draw();return}
@@ -12542,14 +12612,15 @@ html[data-forced="1"] #s-chat :is(#chatList,#otkPin) .chat.otk:not(.hasbn)::afte
  ['pdMain','uBody'].forEach(id=>{const t=document.getElementById(id);if(!t)return;let q=0;new MutationObserver(()=>{if(q)return;q=requestAnimationFrame(()=>{q=0;try{fillAnimes();fillBadges();fillUser()}catch(e){}})}).observe(t,{childList:true})});
 
  /* feuille : classement + échelle des rangs + comment gagner de l'XP */
- let TW=true;
+ let TW=true,TG=false;
+ const chatNow=()=>{try{return (typeof curScreen!=='undefined'&&curScreen==='thread'&&cur&&cur.type==='group')?cur:null}catch(e){return null}};
  async function openRank(){
   await loadRanks();
   const st=state(),x=st.xp||0,cur=rankOf(x);
   const ladder=RK.map(r=>`<div class="xplr${r.id===cur.id?' cur':''}${r.min_xp>x?' lock':''}"><span>${r.emoji}</span><b>${esc(r.name)}</b><small>${N(r.min_xp)} XP</small><em>${r.reward?'+'+N(r.reward)+' 🪙':''}</em></div>`).join('');
   openSheet('Rang Otaku',`<div class="xpsh">
    ${st.unlocked===false?`<div class="xplk">🔒 Ton rang est verrouillé. Abonne-toi à VYRO Plus une fois pour le débloquer et récupérer tes BeeCoins.<button type="button" class="xpcta" data-xplus>✨ Voir VYRO Plus</button></div>`:''}
-   <div class="seg xpseg" id="xpSeg"><button type="button" data-w="1" class="${TW?'cur':''}">Cette semaine</button><button type="button" data-w="0" class="${TW?'':'cur'}">Total</button></div>
+   <div class="seg xpseg" id="xpSeg"><button type="button" data-w="1" class="${TW&&!TG?'cur':''}">Cette semaine</button>${chatNow()?`<button type="button" data-w="g" class="${TG?'cur':''}">Ce groupe</button>`:''}<button type="button" data-w="0" class="${TW||TG?'':'cur'}">Total</button></div>
    <div id="xpTop" class="xptop"><p class="xpmu">Chargement…</p></div>
    <h4>Les rangs</h4><div class="xpladder">${ladder}</div>
    <h4>Comment gagner de l'XP</h4>
@@ -12557,12 +12628,37 @@ html[data-forced="1"] #s-chat :is(#chatList,#otkPin) .chat.otk:not(.hasbn)::afte
    <p class="xpmu">Chaque nouveau rang te donne des BeeCoins gratuits.</p>
    <h4>Animations de rang</h4><p class="xpmu">Dans les groupes, les rangs Fan et plus ont un cadre lumineux. Les 3 plus hauts rangs ont droit à un bandeau d'entrée.</p><button type="button" class="xpcta rkpv" data-xpprev>✨ Voir un aperçu</button><button type="button" class="xpcta rkpv rkshop" data-fxshop>🛍 Boutique d'effets</button></div>`);
   const sh=document.getElementById('sh');
-  sh.onclick=e=>{const b=e.target.closest('#xpSeg [data-w]');if(!b)return;TW=b.dataset.w==='1';sh.querySelectorAll('#xpSeg button').forEach(k=>k.classList.toggle('cur',k===b));top()};
+  sh.onclick=e=>{const b=e.target.closest('#xpSeg [data-w]');if(!b)return;TG=b.dataset.w==='g';TW=TG||b.dataset.w==='1';sh.querySelectorAll('#xpSeg button').forEach(k=>k.classList.toggle('cur',k===b));top()};
   top();
+ }
+ const xpRow=(r,i,pos)=>{
+  const nm=r.display_name||r.username||'?',me_=me&&r.user_id===me.id;
+  const img=(r.avatar_url&&typeof MEDIA_URL!=='undefined'&&MEDIA_URL&&typeof aurl==='function')?`<img src="${aurl(r.user_id,r.avatar_url)}" alt="" loading="lazy" onerror="this.remove()">`:'';
+  const p=pos||i+1;
+  return `<div class="xprow${me_?' me':''}"><span class="xppos">${p<=3?['🥇','🥈','🥉'][p-1]:p}</span><span class="xpav"><i>${esc(nm[0].toUpperCase())}</i>${img}</span><span class="xpnm"><b>${esc(nm)}</b><small>${r.rank_emoji||''} ${esc(r.rank_name||'')}</small></span><span class="xpv">${N(r.xp)} XP</span></div>`;
+ };
+ async function weekTop(box){
+  const g=TG?chatNow():null;
+  let d=null;
+  try{const {data,error}=await sb.rpc('vyro_otaku_week_info',{p_conv:g?g.id:null});if(error)throw error;d=data}
+  catch(e){box.innerHTML='<p class="xpmu">Classement indisponible sans connexion</p>';return}
+  if(!document.getElementById('xpTop')||!d)return;
+  const rw=d.rewards||[150,100,50],end=d.ends_at?new Date(d.ends_at):null;
+  let left='';
+  if(end){const ms=end-Date.now();if(ms>0){const dd=Math.floor(ms/864e5),hh=Math.floor(ms%864e5/36e5);left=dd>0?`${dd} j ${hh} h`:`${hh} h`}}
+  const rows=d.rows||[];
+  let h=`<div class="rwbox"><b>🏆 Récompense chaque lundi</b><div class="rwr"><span>🥇 +${rw[0]} 🪙</span><span>🥈 +${rw[1]} 🪙</span><span>🥉 +${rw[2]} 🪙</span></div><small>${g?'Classement des membres de « '+esc(g.name||'ce groupe')+' » · la récompense se joue sur tout VYRO':'Fin de la semaine dans '+(left||'quelques heures')}</small></div>`;
+  if(!rows.length)h+='<p class="xpmu">Personne pour le moment. Gagne de l’XP pour ouvrir le classement !</p>';
+  else h+=rows.map((r,i)=>xpRow(r,i,r.pos)).join('');
+  if(d.me&&d.me.pos>10)h+=`<div class="xpmy">Tu es n°${d.me.pos} avec ${N(d.me.xp)} XP</div>`;
+  else if(!d.me)h+='<div class="xpmy">Tu n’as pas encore d’XP cette semaine</div>';
+  if(!g&&(d.last||[]).length)h+=`<h4>Gagnants de la semaine dernière</h4>`+d.last.map(w=>`<div class="xprow"><span class="xppos">${['🥇','🥈','🥉'][w.rank-1]||w.rank}</span><span class="xpnm"><b>${esc(w.name||'?')}</b><small>${N(w.xp)} XP</small></span><span class="xpv">+${N(w.reward)} 🪙</span></div>`).join('');
+  box.innerHTML=h;
  }
  async function top(){
   const box=document.getElementById('xpTop');if(!box)return;
   box.innerHTML='<p class="xpmu">Chargement…</p>';
+  if(TW)return weekTop(box);
   let rows=[];
   try{const {data,error}=await sb.rpc('vyro_otaku_top',{p_week:TW});if(error)throw error;rows=data||[]}
   catch(e){box.innerHTML='<p class="xpmu">Classement indisponible sans connexion</p>';return}
@@ -12631,6 +12727,9 @@ html[data-forced="1"] #s-chat :is(#chatList,#otkPin) .chat.otk:not(.hasbn)::afte
 .xpsh{max-height:70vh;overflow-y:auto;padding:0 2px 8px}
 .xpsh h4{margin:18px 0 8px;font-size:15px;color:var(--text)}
 .xpseg{display:flex;gap:6px;margin:4px 0 10px}.xpseg button{flex:1}
+.rwbox{margin:2px 0 8px;padding:12px 14px;border-radius:14px;background:linear-gradient(100deg,rgba(255,200,61,.18),rgba(255,106,0,.1));border:1px solid rgba(255,179,0,.5);color:var(--text)}
+.rwbox b{display:block;font-size:14.5px;margin-bottom:6px}.rwr{display:flex;gap:12px;font-weight:700;font-size:14px}.rwbox small{display:block;margin-top:6px;color:var(--muted);font-size:12.5px}
+.xpmy{margin:10px 0;padding:9px 12px;border-radius:10px;background:var(--card2);color:var(--text);font-size:13.5px;text-align:center}
 .xpmu{color:var(--muted);font-size:13.5px;margin:8px 0}
 .xprow{display:flex;align-items:center;gap:10px;padding:9px 6px;border-bottom:1px solid var(--line);border-radius:10px}
 .xprow.me{background:var(--card2)}
@@ -12724,6 +12823,9 @@ html[data-forced="1"] #s-chat :is(#chatList,#otkPin) .chat.otk:not(.hasbn)::afte
  FS('ice','background:conic-gradient(#aaf0ff,#fff,#66ccff,#fff,#aaf0ff);box-shadow:0 0 14px #7fe0ff;animation:rksp 4s linear infinite','❄️','animation:rksp 6s linear infinite'),
  FS('galaxy','background:conic-gradient(#6a2cff,#ff4fd8,#2bd2ff,#6a2cff);box-shadow:0 0 16px #8a4dff;animation:rksp 3s linear infinite','✨','animation:rkpu 1.4s ease-in-out infinite'),
  FS('crown','background:linear-gradient(135deg,#fff1a8,#ffb300 50%,#fff1a8);box-shadow:0 0 14px #ffc83d;animation:rkpu 2s ease-in-out infinite','👑','right:auto;left:50%;top:-18px;font-size:19px;margin-left:-9px;transform:rotate(-8deg)'),
+ FS('neon','background:conic-gradient(#00f0ff,#ff2bd6,#00f0ff,#ff2bd6,#00f0ff);box-shadow:0 0 10px #00f0ff,0 0 18px #ff2bd6;animation:rksp 2s linear infinite,rkfk .8s steps(2) infinite','💠','animation:rkpu 1s ease-in-out infinite'),
+ FS('toxic','background:conic-gradient(#39ff14,#0a3d00,#b8ff3d,#0a3d00,#39ff14);box-shadow:0 0 14px #39ff14;animation:rksp 2.6s linear infinite,rkfk .6s steps(3) infinite','☣️','animation:rkpu 1.6s ease-in-out infinite'),
+ FS('rainbow','background:conic-gradient(#ff3d3d,#ffb300,#ffee00,#3ddc5a,#2bb5ff,#8a4dff,#ff3d3d);box-shadow:0 0 14px rgba(255,255,255,.55);animation:rksp 3.2s linear infinite','🌈','animation:rkpu 2s ease-in-out infinite'),
  FS('dragon','inset:-5px;background:conic-gradient(#ff1744,#ffd600,#ff1744,#ffd600,#ff1744);box-shadow:0 0 18px #ff1744;animation:rksp 1.5s linear infinite,rkfk .45s steps(3) infinite','🐉','font-size:17px;animation:rkpu 1.3s ease-in-out infinite')
 ].join('\n')+`
 @keyframes rkfk{0%,100%{filter:brightness(1)}35%{filter:brightness(1.55)}65%{filter:brightness(.85)}}
@@ -12744,6 +12846,18 @@ html[data-forced="1"] #s-chat :is(#chatList,#otkPin) .chat.otk:not(.hasbn)::afte
 .rkban.rkx-shadow{background:linear-gradient(100deg,#000,#1b0b33 70%,#3b1a63 150%);border-color:#7b3fe4}
 .rkban.rkx-shadow::before{content:"";position:absolute;left:-20%;top:-30%;width:70%;height:160%;background:radial-gradient(closest-side,rgba(140,90,255,.45),transparent);filter:blur(10px);animation:rkfog 3s ease-in-out infinite alternate}
 .rkban.rkx-shadow em{animation:rkdr 2.4s ease-in-out infinite}
+.rkban.rkx-matrix{background:linear-gradient(100deg,#000a03,#03200c 70%,#0a5a22 160%);border-color:#19e65a}
+.rkban.rkx-matrix::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 14px,rgba(25,230,90,.12) 14px 15px);animation:rkmx 1.2s linear infinite}
+.rkban.rkx-matrix em{font:700 14px monospace;color:#19e65a;animation:rkfr2 1.6s linear infinite}
+.rkban.rkx-stars{background:linear-gradient(100deg,#050626,#1a1450 70%,#3b2a8c 160%);border-color:#ffd54f}
+.rkban.rkx-stars em{animation:rkst 1.5s ease-in infinite}
+.rkban.rkx-ocean{background:linear-gradient(100deg,#021a2e,#05508a 70%,#29b6f6 170%);border-color:#6fd3ff}
+.rkban.rkx-ocean::before{content:"";position:absolute;left:-10%;right:-10%;bottom:-8px;height:22px;border-radius:50%;background:rgba(111,211,255,.35);animation:rkwv 2.2s ease-in-out infinite alternate}
+.rkban.rkx-ocean em{animation:rkpf 2.4s ease-in infinite}
+@keyframes rkmx{from{background-position:0 0}to{background-position:15px 0}}
+@keyframes rkfr2{0%{transform:translateY(-16px);opacity:0}20%{opacity:1}100%{transform:translateY(60px);opacity:0}}
+@keyframes rkst{0%{transform:translate(70px,-16px) scale(.6);opacity:0}25%{opacity:1}100%{transform:translate(-50px,48px) scale(1.1);opacity:0}}
+@keyframes rkwv{from{transform:translateX(-8%) scaleY(.8)}to{transform:translateX(8%) scaleY(1.3)}}
 @keyframes rkfl{0%,100%{opacity:0}8%{opacity:.85}14%{opacity:0}22%{opacity:.5}30%{opacity:0}}
 @keyframes rkfk2{0%{opacity:0;transform:scale(.6)}50%{opacity:1;transform:scale(1.3)}}
 @keyframes rkpf{0%{transform:translate(0,-14px) rotate(0);opacity:0}15%{opacity:1}100%{transform:translate(34px,64px) rotate(220deg);opacity:0}}
@@ -12777,8 +12891,18 @@ html[data-forced="1"] #s-chat :is(#chatList,#otkPin) .chat.otk:not(.hasbn)::afte
 #s-thread .tmsgs .b.tc-galaxy,#s-thread .tmsgs .b.rk.tc-galaxy{--rc:#8a4dff}
 #s-thread .tmsgs .b.tc-crown,#s-thread .tmsgs .b.rk.tc-crown{--rc:#ffc83d}
 #s-thread .tmsgs .b.tc-dragon,#s-thread .tmsgs .b.rk.tc-dragon{--rc:#ff1744}
+#s-thread .tmsgs .b.tc-neon,#s-thread .tmsgs .b.rk.tc-neon{--rc:#00e5ff}
+#s-thread .tmsgs .b.tc-toxic,#s-thread .tmsgs .b.rk.tc-toxic{--rc:#39ff14}
+#s-thread .tmsgs .b.tc-rainbow,#s-thread .tmsgs .b.rk.tc-rainbow{--rc:#ff7ab8}
 #s-thread .tmsgs .b[class*="tc-"]{background:linear-gradient(90deg,color-mix(in srgb,var(--rc) 13%,transparent),transparent 72%)!important;box-shadow:inset 3px 0 0 var(--rc)!important;border-radius:0 12px 12px 0!important}
 .fxtabs{margin:2px 0 12px}
+.fxdeal{position:relative;display:flex;align-items:center;gap:12px;width:100%;margin:2px 0 10px;padding:12px;border-radius:16px;border:1px solid #ffb300;background:linear-gradient(100deg,rgba(255,106,0,.16),rgba(255,179,0,.08));color:var(--text);text-align:left;overflow:hidden}
+.fxdb{position:absolute;right:10px;top:8px;background:#ff3d00;color:#fff;font-weight:800;font-size:12px;padding:2px 8px;border-radius:999px}
+.fxdp{flex:none;width:92px}.fxdp .fxprev{margin:0 auto;width:48px;height:48px}.fxdp .fxbn{width:100%}
+.fxdt2{display:flex;flex-direction:column;gap:3px;min-width:0}.fxdt2 small{color:#ff9a3d;font-weight:700;font-size:12px}.fxdt2 b{font-size:15px}
+.fxdt2 span{display:flex;align-items:center;gap:5px;font-size:14px;font-weight:700}.fxdt2 s{opacity:.55;font-weight:500}
+.fxgf{align-self:stretch}
+.fxgi{width:100%;box-sizing:border-box;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card2);color:var(--text);font-size:16px}
 .rkshop{margin-top:10px;background:var(--card2)!important;color:var(--text)!important}
 `;
  document.head.appendChild(st3);
@@ -12808,6 +12932,80 @@ html[data-forced="1"] #s-chat :is(#chatList,#otkPin) .chat.otk:not(.hasbn)::afte
 .mdep .mdt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mdep .mdp{opacity:.6}
 .mdoth{margin-top:6px}.mdoth summary{font-size:13.5px;opacity:.75;padding:8px 2px}`;document.head.appendChild(st)})();
 /*@@MOD-END*/
+/* ===== v138 : fluidité — animations seulement pour les messages visibles, mode Auto/Léger/Complet, diagnostic ===== */
+(()=>{
+ /* 1) cadres/badges animés : en pause tant que le message n'est pas à l'écran */
+ try{
+  const box=document.getElementById('tMsgs');
+  if(box&&'IntersectionObserver' in window){
+   const io=new IntersectionObserver(es=>{es.forEach(e=>e.target.classList.toggle('vis',e.isIntersecting))},{root:box,rootMargin:'120px 0px'});
+   const seen=new WeakSet(),add=n=>{if(n.nodeType===1&&n.classList.contains('mw')&&!seen.has(n)){seen.add(n);io.observe(n)}};
+   box.querySelectorAll(':scope>.mw').forEach(add);
+   new MutationObserver(ms=>{ms.forEach(m=>m.addedNodes.forEach(add))}).observe(box,{childList:true});
+  }else if(box)box.classList.add('allvis');
+ }catch(e){}
+ /* 2) collecte des saccades (images longues) pour le diagnostic */
+ const LAG=[];
+ try{
+  const push=(d,what)=>{LAG.push({t:Date.now(),d:Math.round(d),w:String(what||'').slice(0,90)});if(LAG.length>40)LAG.shift()};
+  if(window.PerformanceObserver){
+   let ok=false;
+   try{new PerformanceObserver(l=>l.getEntries().forEach(e=>{if(e.duration<90)return;const sc=(e.scripts||[]).slice().sort((a,b)=>b.duration-a.duration)[0];push(e.duration,sc?((sc.sourceFunctionName||String(sc.invoker||sc.type||'script').replace(/^https?:\/\/[^/]+\//,''))+(sc.sourceFunctionName&&sc.invoker?' · '+String(sc.invoker).replace(/^https?:\/\/[^/]+\//,''):'')):'rendu')})).observe({type:'long-animation-frame',buffered:true});ok=true}catch(e){}
+   if(!ok)try{new PerformanceObserver(l=>l.getEntries().forEach(e=>{if(e.duration>=90)push(e.duration,'tâche longue')})).observe({entryTypes:['longtask']})}catch(e){}
+  }
+ }catch(e){}
+ /* 3) mode de fluidité : Auto / Léger / Complet */
+ const mode=()=>{try{const v=localStorage.getItem('vyro_lite');return v==='1'?'lite':v==='0'?'full':'auto'}catch(e){return 'auto'}};
+ const setMode=m=>{try{if(m==='lite')localStorage.setItem('vyro_lite','1');else if(m==='full')localStorage.setItem('vyro_lite','0');else localStorage.removeItem('vyro_lite')}catch(e){}
+  const h=document.documentElement;
+  if(m==='lite')h.classList.add('lite');
+  else if(m==='full')h.classList.remove('lite');
+  else{let l=false;try{const mm=navigator.deviceMemory,c=navigator.hardwareConcurrency;l=!!((mm&&mm<=3)||(c&&c<=4))}catch(e){}h.classList.toggle('lite',l)}};
+ const label=()=>({auto:'Auto',lite:'Léger',full:'Complet'})[mode()]+(document.documentElement.classList.contains('lite')?' · effets réduits':' · tous les effets');
+ const measure=(ms,cb)=>{let n=0,slow=0,last=0,mx=0;const t0=performance.now();
+  const f=t=>{if(last){const d=t-last;n++;if(d>34)slow++;if(d>mx)mx=d}last=t;if(t-t0<ms)requestAnimationFrame(f);else cb({fps:Math.round(n*1000/(t-t0)),slow:n?Math.round(slow*100/n):0,max:Math.round(mx)})};
+  requestAnimationFrame(f)};
+ const rep=()=>{
+  const n=navigator,ua=(n.userAgent.match(/Chrome\/(\d+)/)||[])[1]||'?';
+  const lines=['VYRO '+((document.getElementById('appV')||{}).textContent||'').replace('VYRO · ',''),'Mode : '+label(),'Cœurs : '+(n.hardwareConcurrency||'?')+' · RAM : '+(n.deviceMemory||'?')+' Go · Chrome/WebView '+ua,'Écran : '+screen.width+'×'+screen.height+' · densité '+(devicePixelRatio||1)];
+  if(LAG.length){lines.push('Saccades :');LAG.slice(-8).reverse().forEach(l=>lines.push(' - '+l.d+' ms · '+l.w))}else lines.push('Aucune saccade importante détectée');
+  return lines.join('\n');
+ };
+ function openFluid(){
+  const sh=openSheet('Fluidité',`<div class="flu">
+   <p class="xpmu">Choisis le mode. « Léger » enlève les flous et réduit les animations pour les téléphones modestes.</p>
+   <div class="seg xpseg" id="fluSeg">${[['auto','Auto'],['lite','Léger'],['full','Complet']].map(([k,l])=>`<button type="button" data-m="${k}" class="${mode()===k?'cur':''}">${l}</button>`).join('')}</div>
+   <p class="xpmu" id="fluSt"></p>
+   <button type="button" class="xpcta" id="fluTest">Tester maintenant (4 s)</button>
+   <pre class="flurep" id="fluRep"></pre>
+   <button type="button" class="btn-o" id="fluCopy" style="width:100%;margin-top:8px">Copier le rapport</button></div>`);
+  const upd=()=>{const a=document.getElementById('fluSt'),r=document.getElementById('fluRep');if(a)a.textContent='Actuellement : '+label();if(r)r.textContent=rep()};
+  upd();
+  sh.onclick=e=>{
+   const b=e.target.closest('[data-m]');
+   if(b){setMode(b.dataset.m);sh.querySelectorAll('#fluSeg button').forEach(x=>x.classList.toggle('cur',x===b));upd();try{toast('Mode '+({auto:'Auto',lite:'Léger',full:'Complet'})[b.dataset.m])}catch(x){}return}
+   if(e.target.closest('#fluTest')){const t=e.target.closest('#fluTest');t.disabled=true;t.textContent='Fais défiler l’écran…';
+    measure(4000,r=>{t.disabled=false;t.textContent='Tester maintenant (4 s)';const p=document.getElementById('fluRep');if(p)p.textContent='Test : '+r.fps+' images/s · '+r.slow+' % saccadées · pire image '+r.max+' ms\n'+rep()});return}
+   if(e.target.closest('#fluCopy')){const tx=(document.getElementById('fluRep')||{}).textContent||'';try{navigator.clipboard.writeText(tx).then(()=>toast('Rapport copié'),()=>toast('Copie impossible'))}catch(x){toast('Copie impossible')}}
+  };
+ }
+ try{
+  const anchor=document.getElementById('rowFx')||document.getElementById('rowBn');
+  if(anchor&&!document.getElementById('rowFlu')){
+   anchor.insertAdjacentHTML('afterend',`<div class="row" id="rowFlu"><span class="ri">${I('fx')}</span><div class="rt"><b>Fluidité</b><small>Mode léger, test de vitesse</small></div><span class="ico mut">${I('chev')}</span></div>`);
+   document.getElementById('rowFlu').onclick=openFluid;
+  }
+ }catch(e){}
+ const st=document.createElement('style');
+ st.textContent=`
+#s-thread .tmsgs:not(.allvis) .mw:not(.vis) *,#s-thread .tmsgs:not(.allvis) .mw:not(.vis) *::before,#s-thread .tmsgs:not(.allvis) .mw:not(.vis) *::after{animation-play-state:paused!important}
+html.lite #s-thread .tmsgs .mw *,html.lite #s-thread .tmsgs .mw *::before,html.lite #s-thread .tmsgs .mw *::after{animation:none!important}
+html.lite .rkban em,html.lite .rkban u,html.lite .rkban .rksh{display:none!important}
+html.lite .fxprev::before,html.lite .fxprev::after{animation:none!important}
+.flurep{margin:10px 0 0;padding:10px 12px;border-radius:12px;background:var(--card2);color:var(--text);font:12.5px/1.5 ui-monospace,monospace;white-space:pre-wrap;word-break:break-word}`;
+ document.head.appendChild(st);
+})();
+
 /* ---------- démarrage ---------- */
 boot();
 (()=>{const s=document.getElementById('splash');if(!s)return;const t0=Date.now();let d=0;
