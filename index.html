@@ -1407,7 +1407,7 @@ i.lk .ic{width:13px;height:13px}
   </div>
   <div class="card" style="margin-top:14px">
    <div class="row" data-go="logout"><span class="ri" data-i="back"></span><div class="rt"><b>Se déconnecter</b></div></div>
-   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 143</p>
+   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 145</p>
   </div>
  </div>
 </section>
@@ -12392,16 +12392,26 @@ html[data-forced="1"] #s-chat :is(#chatList,#otkPin) .chat.otk:not(.hasbn)::afte
   try{
    const lite=document.documentElement.classList.contains('lite');
    if(lite&&!force)return false;
-   const w=vidWarm(url)||(force?(VB.delete(url),fetch(url).then(r=>r.blob()).then(b=>URL.createObjectURL(b)).catch(()=>null)):null);
-   if(!w)return false;
-   const src=await Promise.race([w,new Promise(r=>setTimeout(()=>r(null),force?7000:2500))]);
-   if(!src)return false;
+   const w=vidWarm(url);
+   let src=w?await Promise.race([w,new Promise(r=>setTimeout(()=>r(null),700))]):null;
+   const remote=!src;if(remote)src=url;            /* pas encore en cache : lecture directe, la vidéo démarre dès qu'elle est prête */
+   const v=document.createElement('video');
+   v.playsInline=true;v.setAttribute('webkit-playsinline','');v.preload='auto';
+   v.muted=!!(S.notif&&S.notif.sound===false);v.src=src;
+   const ready=await new Promise(res=>{
+    if(v.readyState>=3)return res(true);
+    const t=setTimeout(()=>res(false),remote?(force?8000:4000):1500);
+    v.addEventListener('canplay',()=>{clearTimeout(t);res(true)},{once:true});
+    v.addEventListener('error',()=>{clearTimeout(t);res(false)},{once:true});
+    try{v.load()}catch(e){}
+   });
+   if(!ready){try{v.removeAttribute('src');v.load()}catch(e){}return false}
    if(!force&&(document.hidden||curScreen!=='thread'))return true;
    document.querySelectorAll('.rkban,.vve').forEach(x=>x.remove());
    const d=document.createElement('div');d.className='vve';
-   d.innerHTML='<video playsinline webkit-playsinline preload="auto"></video><div class="vvc"><small>Entrée</small><b></b></div>';
+   d.innerHTML='<div class="vvc"><small>Entrée</small><b></b></div>';
    d.querySelector('b').textContent=name+' est dans le groupe';
-   const v=d.querySelector('video');v.muted=!!(S.notif&&S.notif.sound===false);v.src=src;
+   d.insertBefore(v,d.firstChild);
    let done=false;const end=()=>{if(done)return;done=true;d.classList.remove('in');setTimeout(()=>d.remove(),300)};
    v.addEventListener('ended',end);v.addEventListener('error',end);
    d.addEventListener('click',end);
@@ -12409,7 +12419,7 @@ html[data-forced="1"] #s-chat :is(#chatList,#otkPin) .chat.otk:not(.hasbn)::afte
    requestAnimationFrame(()=>d.classList.add('in'));
    const pr=v.play();if(pr&&pr.catch)pr.catch(()=>{try{v.muted=true;const p2=v.play();if(p2&&p2.catch)p2.catch(end)}catch(e){end()}});
    try{navigator.vibrate&&navigator.vibrate(30)}catch(e){}
-   setTimeout(end,9000);
+   setTimeout(end,17000);
    return true;
   }catch(e){return false}
  }
@@ -12436,12 +12446,13 @@ html[data-forced="1"] #s-chat :is(#chatList,#otkPin) .chat.otk:not(.hasbn)::afte
    const b=document.getElementById('tFire');if(!b)return;
    const ok=!!(me&&cur&&curScreen==='thread'&&FXM.e&&vidOf(FXM.e));
    b.hidden=!ok;if(!ok){clearInterval(FIRE.tk);FIRE.tk=null;return}
+   const mg=document.getElementById('tMsgs');if(mg)b.style.top=(mg.offsetTop+10)+'px';
    if(!FIRE.synced&&navigator.onLine){FIRE.synced=true;window.__fireLoad();
     sb.rpc('vyro_fx_fire_next').then(r=>{const t=r&&r.data?Date.parse(r.data):0;if(t){FIRE.next=Math.max(FIRE.next,t);fireSave()}fireSync()},()=>{})}
    const left=FIRE.next-Date.now();
-   if(left>0){b.classList.add('cool');b.textContent=fireLeft(left);
+   if(left>0){b.classList.remove('rdy');b.classList.add('cool');b.style.setProperty('--p',Math.max(0,Math.min(100,(1-left/300000)*100)).toFixed(1)+'%');b.querySelector('b').textContent=fireLeft(left);
     if(!FIRE.tk)FIRE.tk=setInterval(fireSync,1000)}
-   else{b.classList.remove('cool');b.innerHTML='🎬';clearInterval(FIRE.tk);FIRE.tk=null}
+   else{b.classList.remove('cool');b.classList.add('rdy');b.style.removeProperty('--p');b.querySelector('b').textContent='';clearInterval(FIRE.tk);FIRE.tk=null}
   }catch(e){}
  }
  async function fireGo(){
@@ -12458,7 +12469,7 @@ html[data-forced="1"] #s-chat :is(#chatList,#otkPin) .chat.otk:not(.hasbn)::afte
     else toast('Impossible pour le moment · réessaie');
     return;
    }
-   FIRE.next=Date.parse(data.next_at)||Date.now()+1800000;fireSave();
+   FIRE.next=Date.parse(data.next_at)||Date.now()+300000;fireSave();
    showVideoEntry(data.name||fxName(),data.video,true);
   }catch(e){toast('Impossible pour le moment · réessaie')}
   finally{FIRE.busy=false;fireSync()}
@@ -12473,9 +12484,9 @@ html[data-forced="1"] #s-chat :is(#chatList,#otkPin) .chat.otk:not(.hasbn)::afte
   }catch(e){}
  };
  try{
-  const tf=document.getElementById('tForm'),at=document.getElementById('tAtt');
-  if(tf&&at&&!document.getElementById('tFire')){
-   at.insertAdjacentHTML('afterend','<button type="button" class="sm" id="tFire" aria-label="Lancer mon entrée" hidden>🎬</button>');
+  const th=document.getElementById('s-thread');
+  if(th&&!document.getElementById('tFire')){
+   th.insertAdjacentHTML('beforeend','<button type="button" id="tFire" class="rdy" aria-label="Lancer mon entrée" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.2 2 4.6 13.4c-.4.5 0 1.2.6 1.2H10l-1.2 7.1c-.1.7.8 1 1.2.5l8.6-11.6c.4-.5 0-1.2-.6-1.2H14l1.3-6.6c.1-.7-.8-1.1-1.2-.5z"/></svg><b></b></button>');
    document.getElementById('tFire').onclick=fireGo;
   }
   const _rm=renderMsgs;renderMsgs=function(){const r=_rm.apply(this,arguments);try{fireSync()}catch(e){}return r};
@@ -13502,9 +13513,18 @@ html:root:root:root #s-chat #otkPin{padding:0!important}
 .fxvt{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:42px;padding:8px 10px;border-radius:12px;background:linear-gradient(120deg,#2a1a52,#7b3fe4);color:#fff}
 .fxvt span{font-size:20px;line-height:1}.fxvt small{font-size:10.5px;font-weight:700;opacity:.9}
 
-#tFire{width:auto!important;min-width:40px;padding:0 4px!important;font-size:22px;line-height:1;color:#fff}
-#tFire.cool{font-size:11px;font-weight:800;opacity:.6;font-variant-numeric:tabular-nums}
+#tFire{position:absolute;left:10px;top:120px;z-index:7;width:46px;height:46px;border-radius:50%;border:0;padding:0;display:grid;place-items:center;color:#fff;cursor:pointer;-webkit-tap-highlight-color:transparent;background:linear-gradient(135deg,#ff5bd8,#7b3fe4);box-shadow:0 4px 14px rgba(123,63,228,.45),inset 0 1px 0 rgba(255,255,255,.35)}
 #tFire[hidden]{display:none!important}
+#tFire svg{width:24px;height:24px;fill:#fff;filter:drop-shadow(0 1px 2px rgba(0,0,0,.35));grid-area:1/1}
+#tFire b{grid-area:1/1;display:none;font:800 11px/1 inherit;font-variant-numeric:tabular-nums;color:var(--text)}
+#tFire::after{content:"";position:absolute;inset:0;border-radius:50%;border:2px solid #ff5bd8;opacity:0;pointer-events:none}
+html:not(.lite) #tFire.rdy::after{animation:fireP 2s ease-out infinite}
+@keyframes fireP{0%{transform:scale(1);opacity:.7}100%{transform:scale(1.55);opacity:0}}
+#tFire:active{transform:scale(.93)}
+#tFire.cool{background:conic-gradient(#ff5bd8 var(--p,0%),rgba(128,128,150,.28) 0);box-shadow:0 2px 8px rgba(0,0,0,.18)}
+#tFire.cool::before{content:"";position:absolute;inset:4px;border-radius:50%;background:var(--card,#fff)}
+#tFire.cool svg{display:none}
+#tFire.cool b{display:block;position:relative;z-index:1}
 </style>
 </body>
 </html>
