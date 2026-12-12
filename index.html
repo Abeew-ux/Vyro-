@@ -1407,7 +1407,7 @@ i.lk .ic{width:13px;height:13px}
   </div>
   <div class="card" style="margin-top:14px">
    <div class="row" data-go="logout"><span class="ri" data-i="back"></span><div class="rt"><b>Se déconnecter</b></div></div>
-   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 140</p>
+   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 141</p>
   </div>
  </div>
 </section>
@@ -2052,7 +2052,7 @@ function renderChats(){
  const cnt=t=>chats.filter(c=>t==='all'||c.type===t).length;
  $('#chips').innerHTML=[['all','Toutes'],['group','Room'],['friend','Amis']].map(([k,l])=>`<button class="chip ${filter===k?'cur':''}" data-f="${k}">${l}<em>${cnt(k)}</em></button>`).join('');
  const list=chats.filter(c=>(filter==='all'||c.type===filter)&&c.name.toLowerCase().includes(q));
- $('#chatList').innerHTML=list.map(c=>`<div class="chat" data-id="${c.id}">${av(c)}<div class="cm"><div class="r1"><b>${esc(c.name)}${c.ttl?`<em class="eph" title="Messages éphémères">${I('clock')}</em>`:''}</b><span class="tm ${c.unread?'hot':''}">${tfmt(c.at)}</span></div><div class="r2"><span class="lm">${esc(c.last)}</span>${c.unread?`<span class="bdg">${c.unread}</span>`:''}</div></div></div>`).join('')||`<div class="emptyart">${chats.length?'':ART_CHAT}<p>${chats.length?'Aucune conversation trouvée':'Aucune conversation pour l’instant.<br>Appuie sur + pour écrire à quelqu’un.'}</p></div>`;
+ $('#chatList').innerHTML=list.map(c=>`<div class="chat" data-id="${c.id}">${av(c,52,'')}<div class="cm"><div class="r1"><b>${esc(c.name)}${c.ttl?`<em class="eph" title="Messages éphémères">${I('clock')}</em>`:''}</b><span class="tm ${c.unread?'hot':''}">${tfmt(c.at)}</span></div><div class="r2"><span class="lm">${esc(c.last)}</span>${c.unread?`<span class="bdg">${c.unread}</span>`:''}</div></div></div>`).join('')||`<div class="emptyart">${chats.length?'':ART_CHAT}<p>${chats.length?'Aucune conversation trouvée':'Aucune conversation pour l’instant.<br>Appuie sur + pour écrire à quelqu’un.'}</p></div>`;
  const tot=chats.reduce((s,c)=>s+c.unread,0),nb=$('#nbChat');
  if(nb){nb.hidden=!tot;nb.textContent=tot>99?'99+':tot}
  document.title=(tot?'('+tot+') ':'')+'VYRO — Chat • Vidéos • Communauté';
@@ -10101,6 +10101,7 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
  const CBD={};
  function cbnApply(){
   try{
+   return; /* v141 : liste « papier », plus de bandeau par ligne */
    const bx=window.BNX;if(!bx)return;
    document.querySelectorAll('#chatList .chat[data-id]').forEach(el=>{
     if(el.querySelector(':scope>.cbn'))return;
@@ -10113,6 +10114,7 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
  }
  async function cbnLoad(){
   try{
+   return; /* v141 */
    const ids=[...new Set((chats||[]).filter(c=>c.type!=='group'&&c.uid&&!CBD[c.uid]).map(c=>c.uid))];
    if(!ids.length){cbnApply();return}
    ids.forEach(u=>{CBD[u]=1});
@@ -10166,7 +10168,7 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
   if(!c)return;
   const sea=c.last&&SEA_RE.test(c.last);
   const last=c.last&&!sea&&c.last!=='Nouvelle conversation'?c.last:(r.descr||'Le salon de tous les otakus');
-  const bn=okImg(r.banner_url)?`<div class="otb">${imgTag(r.banner_url)}</div>`:'';
+  const bn='';
   const ic=okImg(r.avatar_url)?imgTag(r.avatar_url):`<span>${esc(r.emoji||'🍥')}</span>`;
   const un=c.unread>0?`<span class="otu">${c.unread>99?'99+':c.unread}</span>`:'';
   L.insertAdjacentHTML('afterbegin',`<div class="chat otk${bn?' hasimg':''}" data-id="${esc(r.id)}">${bn}<span class="ota">${ic}</span><div class="otx"><b>${esc(r.name)}<i>Salon général</i></b><small>${esc(last)}</small></div><div class="otm"><time>${c.at?tfmt(c.at):''}</time>${un}</div></div>`);
@@ -13361,6 +13363,34 @@ html:root[data-theme=dark] #s-thread .thead{background:rgba(0,0,0,.55)!important
 #hpw .hpl .ic{width:12px;height:12px}
 #hpw.hs-new .pav{border-color:#f472b6!important;box-shadow:0 0 0 3px rgba(244,114,182,.35),0 0 24px rgba(244,114,182,.85)!important}
 #hpw.hs-seen .pav{border-color:#9ca3af!important;box-shadow:0 0 0 3px rgba(156,163,175,.25)!important}
+</style>
+<style id="v141">
+/* v141 — liste Chat « papier » façon WhatsApp : lignes plates, trait fin, petite barre de couleur à gauche */
+html:root:root:root #s-chat :is(#chatList,#otkPin) .chat{background:transparent!important;border:0!important;border-bottom:1px solid var(--card2)!important;border-radius:0!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;margin:0!important;padding:10px 14px 10px 17px!important;height:auto!important;min-height:0!important;overflow:visible!important;animation:none!important;transition:none!important;gap:13px;align-items:center;color:inherit;contain-intrinsic-size:auto 72px}
+html:root:root:root #s-chat :is(#chatList,#otkPin) .chat:active{background:var(--card)!important;transform:none!important}
+html:root:root:root #s-chat :is(#chatList,#otkPin) .chat::after{display:none!important}
+html:root:root:root #s-chat :is(#chatList,#otkPin) .chat::before{content:""!important;display:block!important;position:absolute!important;left:0!important;top:14%!important;bottom:14%!important;width:3px!important;border-radius:0!important;background:hsla(calc(285 + var(--hs)) 85% 65% / .35)!important;box-shadow:none!important;transform:none!important;opacity:1!important}
+html:root:root:root #s-chat #chatList .chat:has(.bdg)::before{background:linear-gradient(hsl(calc(305 + var(--hs)) 100% 80%),hsl(calc(268 + var(--hs)) 92% 60%))!important;top:10%!important;bottom:10%!important}
+html:root:root:root #s-chat :is(#chatList,#otkPin) .chat .cbn,html:root:root:root #s-chat :is(#chatList,#otkPin) .chat .otb{display:none!important}
+html:root:root:root #s-chat :is(#chatList,#otkPin) .chat .av{width:52px!important;height:52px!important;font-size:22px!important;box-shadow:none!important;border:0!important;margin:0!important;flex:none}
+html:root:root:root #s-chat :is(#chatList,#otkPin) .chat .frm{display:none!important}
+html:root:root:root #s-chat #chatList .chat .r1 b{font-size:16px!important;font-weight:700!important;color:var(--text)!important;text-shadow:none!important}
+html:root:root:root #s-chat #chatList .chat .lm{font-size:13.5px!important;font-weight:400!important;color:var(--muted)!important;text-shadow:none!important}
+html:root:root:root #s-chat #chatList .chat .tm{font-size:12px!important;color:var(--muted)!important;text-shadow:none!important}
+html:root:root:root #s-chat #chatList .chat .tm.hot{color:hsl(calc(290 + var(--hs)) 95% 72%)!important;font-weight:700}
+html:root:root:root #s-chat #chatList .chat:has(.bdg) .lm{color:var(--text)!important;font-weight:600!important}
+html:root:root:root #s-chat #chatList .chat .bdg{box-shadow:none!important;min-width:20px;height:20px;font-size:12px}
+/* carte Otaku Niger épinglée : même ligne plate, avec petite étiquette */
+html:root:root:root #s-chat #otkPin .chat.otk{height:auto!important;margin:6px 0 0!important}
+html:root:root:root #s-chat #otkPin .chat.otk::before{background:hsl(calc(290 + var(--hs)) 95% 66%)!important}
+html:root:root:root #s-chat #otkPin .chat.otk .ota{width:52px;height:52px;border:0!important;box-shadow:none!important;background:var(--card2)!important;font-size:26px}
+html:root:root:root #s-chat #otkPin .chat.otk .otx b{font-size:16px!important;font-weight:700!important;color:var(--text)!important;text-shadow:none!important}
+html:root:root:root #s-chat #otkPin .chat.otk .otx b i{font-size:10.5px;color:hsl(calc(290 + var(--hs)) 95% 72%)!important;background:var(--card)!important;border:1px solid var(--line);padding:1px 7px}
+html:root:root:root #s-chat #otkPin .chat.otk .otx small{font-size:13.5px!important;color:var(--muted)!important;text-shadow:none!important;margin-top:3px}
+html:root:root:root #s-chat #otkPin .chat.otk .otm time{color:var(--muted)!important;text-shadow:none!important}
+html:root:root:root #s-chat #otkPin .chat.otk *{text-shadow:none!important}
+#chatList{padding-left:0!important;padding-right:0!important}
+html:root:root:root #s-chat #otkPin{padding:0!important}
 </style>
 </body>
 </html>
