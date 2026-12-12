@@ -1407,7 +1407,7 @@ i.lk .ic{width:13px;height:13px}
   </div>
   <div class="card" style="margin-top:14px">
    <div class="row" data-go="logout"><span class="ri" data-i="back"></span><div class="rt"><b>Se déconnecter</b></div></div>
-   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 142</p>
+   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 143</p>
   </div>
  </div>
 </section>
@@ -12399,15 +12399,15 @@ html[data-forced="1"] #s-chat :is(#chatList,#otkPin) .chat.otk:not(.hasbn)::afte
    if(!force&&(document.hidden||curScreen!=='thread'))return true;
    document.querySelectorAll('.rkban,.vve').forEach(x=>x.remove());
    const d=document.createElement('div');d.className='vve';
-   d.innerHTML='<video muted playsinline webkit-playsinline preload="auto"></video><div class="vvc"><small>Entrée</small><b></b></div>';
+   d.innerHTML='<video playsinline webkit-playsinline preload="auto"></video><div class="vvc"><small>Entrée</small><b></b></div>';
    d.querySelector('b').textContent=name+' est dans le groupe';
-   const v=d.querySelector('video');v.muted=true;v.src=src;
+   const v=d.querySelector('video');v.muted=!!(S.notif&&S.notif.sound===false);v.src=src;
    let done=false;const end=()=>{if(done)return;done=true;d.classList.remove('in');setTimeout(()=>d.remove(),300)};
    v.addEventListener('ended',end);v.addEventListener('error',end);
    d.addEventListener('click',end);
    document.body.appendChild(d);
    requestAnimationFrame(()=>d.classList.add('in'));
-   const pr=v.play();if(pr&&pr.catch)pr.catch(end);
+   const pr=v.play();if(pr&&pr.catch)pr.catch(()=>{try{v.muted=true;const p2=v.play();if(p2&&p2.catch)p2.catch(end)}catch(e){end()}});
    try{navigator.vibrate&&navigator.vibrate(30)}catch(e){}
    setTimeout(end,9000);
    return true;
@@ -12424,6 +12424,62 @@ html[data-forced="1"] #s-chat :is(#chatList,#otkPin) .chat.otk:not(.hasbn)::afte
   try{navigator.vibrate&&navigator.vibrate(30)}catch(e){}
   setTimeout(()=>{d.classList.add('out');setTimeout(()=>d.remove(),600)},3400);
  }
+
+ /* ===== v143 : bouton « lancer mon entrée vidéo » (toutes les 30 min), vue par tous les membres de la discussion ===== */
+ const FIRE={next:0,busy:false,synced:false,tk:null};
+ const fireK=()=>'vyro_fire_'+(me&&me.id||'');
+ try{window.__fireLoad=()=>{try{FIRE.next=+localStorage.getItem(fireK())||0}catch(e){}}}catch(e){}
+ const fireSave=()=>{try{localStorage.setItem(fireK(),String(FIRE.next))}catch(e){}};
+ const fireLeft=ms=>{const t=Math.max(0,Math.ceil(ms/1000)),m=Math.floor(t/60),r=t%60;return m+':'+String(r).padStart(2,'0')};
+ function fireSync(){
+  try{
+   const b=document.getElementById('tFire');if(!b)return;
+   const ok=!!(me&&cur&&curScreen==='thread'&&FXM.e&&vidOf(FXM.e));
+   b.hidden=!ok;if(!ok){clearInterval(FIRE.tk);FIRE.tk=null;return}
+   if(!FIRE.synced&&navigator.onLine){FIRE.synced=true;window.__fireLoad();
+    sb.rpc('vyro_fx_fire_next').then(r=>{const t=r&&r.data?Date.parse(r.data):0;if(t){FIRE.next=Math.max(FIRE.next,t);fireSave()}fireSync()},()=>{})}
+   const left=FIRE.next-Date.now();
+   if(left>0){b.classList.add('cool');b.textContent=fireLeft(left);
+    if(!FIRE.tk)FIRE.tk=setInterval(fireSync,1000)}
+   else{b.classList.remove('cool');b.innerHTML='🎬';clearInterval(FIRE.tk);FIRE.tk=null}
+  }catch(e){}
+ }
+ async function fireGo(){
+  if(FIRE.busy||!cur||!me)return;
+  const left=FIRE.next-Date.now();
+  if(left>0){toast('Ton entrée sera prête dans '+fireLeft(left));return}
+  FIRE.busy=true;
+  try{
+   const {data,error}=await sb.rpc('vyro_fx_fire',{p_conv:cur.id});
+   if(error||!data){
+    const t=String((error&&error.message)||error||''),mm=/cooldown:(\d+)/.exec(t);
+    if(mm){FIRE.next=Date.now()+(+mm[1])*1000;fireSave();toast('Ton entrée sera prête dans '+fireLeft(FIRE.next-Date.now()))}
+    else if(/pas_entree/.test(t))toast('Équipe d’abord une entrée vidéo dans la boutique');
+    else toast('Impossible pour le moment · réessaie');
+    return;
+   }
+   FIRE.next=Date.parse(data.next_at)||Date.now()+1800000;fireSave();
+   showVideoEntry(data.name||fxName(),data.video,true);
+  }catch(e){toast('Impossible pour le moment · réessaie')}
+  finally{FIRE.busy=false;fireSync()}
+ }
+ window.__fxFire=r=>{
+  try{
+   if(!me||!r||r.u===me.id||curScreen!=='thread'||!cur||cur.id!==r.c||document.hidden)return;
+   if(typeof r.v!=='string'||r.v.indexOf('https://cetbspgxsqbaousqrara.supabase.co/storage/v1/object/public/vyro-fxvid/')!==0)return;
+   if(document.querySelector('.vve'))return;
+   const nm=String(r.n||'Un membre').slice(0,40);
+   showVideoEntry(nm,r.v,false).then(ok=>{if(!ok)showBanner(nm,0,null)});
+  }catch(e){}
+ };
+ try{
+  const tf=document.getElementById('tForm'),at=document.getElementById('tAtt');
+  if(tf&&at&&!document.getElementById('tFire')){
+   at.insertAdjacentHTML('afterend','<button type="button" class="sm" id="tFire" aria-label="Lancer mon entrée" hidden>🎬</button>');
+   document.getElementById('tFire').onclick=fireGo;
+  }
+  const _rm=renderMsgs;renderMsgs=function(){const r=_rm.apply(this,arguments);try{fireSync()}catch(e){}return r};
+ }catch(e){}
  async function rkMsgs(list,o){
   if(!me||!o||!(o.live||o.own)||curScreen!=='thread'||!cur||cur.type!=='group'||document.hidden)return;
   for(const m of list){
@@ -13069,6 +13125,7 @@ html.lite .fxprev::before,html.lite .fxprev::after{animation:none!important}
     if(n&&cur&&n.conversation_id===cur.id&&n.user_id!==me.id&&cur.type!=='group'){const t=Date.parse(n.last_read_at)||0;if(t>peerRead){peerRead=t;renderMsgs()}}
     break}
    case 'sig':if(m.r)onSignal(m.r);break;
+   case 'fx':if(m.r&&window.__fxFire)window.__fxFire(m.r);break;
    case 'sync':syncInbox();break;
   }
  };
@@ -13444,6 +13501,10 @@ html:root:root:root #s-chat #otkPin{padding:0!important}
 .vve .vvc b{font-size:20px;font-weight:800;text-shadow:0 2px 8px rgba(0,0,0,.7)}
 .fxvt{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:42px;padding:8px 10px;border-radius:12px;background:linear-gradient(120deg,#2a1a52,#7b3fe4);color:#fff}
 .fxvt span{font-size:20px;line-height:1}.fxvt small{font-size:10.5px;font-weight:700;opacity:.9}
+
+#tFire{width:auto!important;min-width:40px;padding:0 4px!important;font-size:22px;line-height:1;color:#fff}
+#tFire.cool{font-size:11px;font-weight:800;opacity:.6;font-variant-numeric:tabular-nums}
+#tFire[hidden]{display:none!important}
 </style>
 </body>
 </html>
