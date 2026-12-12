@@ -1,0 +1,16 @@
+name = "vyro-rt"
+main = "src/index.js"
+compatibility_date = "2025-11-01"
+workers_dev = true
+
+[[durable_objects.bindings]]
+name = "HUB"
+class_name = "Hub"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Hub"]
+
+[vars]
+SB_URL = "https://cetbspgxsqbaousqrara.supabase.co"
+SB_KEY = "sb_publishable_jVfbOWScVx_C4fXI1D_srA_CONVraPa"
