@@ -1407,7 +1407,7 @@ i.lk .ic{width:13px;height:13px}
   </div>
   <div class="card" style="margin-top:14px">
    <div class="row" data-go="logout"><span class="ri" data-i="back"></span><div class="rt"><b>Se déconnecter</b></div></div>
-   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 141</p>
+   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 142</p>
   </div>
  </div>
 </section>
@@ -12300,6 +12300,7 @@ html[data-forced="1"] #s-chat :is(#chatList,#otkPin) .chat.otk:not(.hasbn)::afte
    FXM.cat={items:data.items||[],packs:data.packs||[],deal:data.deal||null};FXM.owned=new Set(data.owned||[]);FXM.bal=+data.balance||0;FXM.rank=+data.rank||0;FXM.t=Date.now();
    const ch=(data.frame||null)!==FXM.f||(data.entry||null)!==FXM.e;
    FXM.f=data.frame||null;FXM.e=data.entry||null;fxSave();
+   try{const vu=vidOf(FXM.e);if(vu)vidWarm(vu)}catch(x){}
    if(ch)redraw();
   }catch(e){}
  }
@@ -12318,6 +12319,7 @@ html[data-forced="1"] #s-chat :is(#chatList,#otkPin) .chat.otk:not(.hasbn)::afte
    const o=RKC[u]||{},r=+a.data[u]||0,x=fd[u]||{},f=x.f||null,e=x.e||null;
    if((o.r||0)!==r||(o.f||null)!==f||(o.e||null)!==e)ch=true;
    RKC[u]={r,f,e,t:Date.now(),ok:true};
+   if(e){try{const vu=vidOf(e);if(vu)vidWarm(vu)}catch(x){}}
   });
   return ch;
  }
@@ -12374,7 +12376,45 @@ html[data-forced="1"] #s-chat :is(#chatList,#otkPin) .chat.otk:not(.hasbn)::afte
   if(S)for(let i=0;i<(lite?5:9);i++)em+=`<em style="left:${(4+Math.random()*90).toFixed(0)}%;top:${(8+Math.random()*55).toFixed(0)}%;animation-delay:${(Math.random()*2).toFixed(2)}s">${S.pt}</em>`;
   return `<span class="rke">${ic}</span><div class="rkt"><small>${esc(sm)}</small><b>${esc(name)} est dans le groupe</b></div><i class="rksh"></i>${sp}${em}`;
  }
- function showBanner(name,rid,style){
+ /* v142 : entrée en vidéo plein écran (articles « vid_… » créés dans l'admin) */
+ const vidOf=id=>{const c=FXM.cat&&FXM.cat.items;const it=(c&&id)?c.find(x=>x.id===id):null;return(it&&it.video)||null};
+ const VB=new Map();
+ function vidWarm(url){
+  if(!url)return null;
+  if(VB.has(url))return VB.get(url);
+  try{if(document.documentElement.classList.contains('lite')||(navigator.connection&&navigator.connection.saveData))return null}catch(e){}
+  const p=fetch(url,{cache:'force-cache'}).then(r=>{if(!r.ok)throw 0;return r.blob()}).then(b=>URL.createObjectURL(b)).catch(()=>{VB.delete(url);return null});
+  VB.set(url,p);
+  if(VB.size>5){const k=VB.keys().next().value,old=VB.get(k);VB.delete(k);if(old)old.then(u=>{if(u)try{URL.revokeObjectURL(u)}catch(e){}})}
+  return p;
+ }
+ async function showVideoEntry(name,url,force){
+  try{
+   const lite=document.documentElement.classList.contains('lite');
+   if(lite&&!force)return false;
+   const w=vidWarm(url)||(force?(VB.delete(url),fetch(url).then(r=>r.blob()).then(b=>URL.createObjectURL(b)).catch(()=>null)):null);
+   if(!w)return false;
+   const src=await Promise.race([w,new Promise(r=>setTimeout(()=>r(null),force?7000:2500))]);
+   if(!src)return false;
+   if(!force&&(document.hidden||curScreen!=='thread'))return true;
+   document.querySelectorAll('.rkban,.vve').forEach(x=>x.remove());
+   const d=document.createElement('div');d.className='vve';
+   d.innerHTML='<video muted playsinline webkit-playsinline preload="auto"></video><div class="vvc"><small>Entrée</small><b></b></div>';
+   d.querySelector('b').textContent=name+' est dans le groupe';
+   const v=d.querySelector('video');v.muted=true;v.src=src;
+   let done=false;const end=()=>{if(done)return;done=true;d.classList.remove('in');setTimeout(()=>d.remove(),300)};
+   v.addEventListener('ended',end);v.addEventListener('error',end);
+   d.addEventListener('click',end);
+   document.body.appendChild(d);
+   requestAnimationFrame(()=>d.classList.add('in'));
+   const pr=v.play();if(pr&&pr.catch)pr.catch(end);
+   try{navigator.vibrate&&navigator.vibrate(30)}catch(e){}
+   setTimeout(end,9000);
+   return true;
+  }catch(e){return false}
+ }
+ function showBanner(name,rid,style,force){
+  {const vu=vidOf(style);if(vu){showVideoEntry(name,vu,force).then(ok=>{if(!ok)showBanner(name,rid,null)});return}}
   const S=style&&FXE[style]?style:null;
   document.querySelectorAll('.rkban').forEach(x=>x.remove());
   const d=document.createElement('div');d.className='rkban '+(S?'rkx-'+S:'rkb'+rid);
@@ -12389,7 +12429,9 @@ html[data-forced="1"] #s-chat :is(#chatList,#otkPin) .chat.otk:not(.hasbn)::afte
   for(const m of list){
    if(m.conversation_id!==cur.id||SYS_RE.test(m.body||'')||CALL_RE.test(m.body||''))continue;
    const sid=m.sender_id;if(entSeen(sid))continue;
-   const x=await rkAsk(sid),st=(x.e&&FXE[x.e])?x.e:null;
+   const x=await rkAsk(sid);
+   if(x.e&&!FXM.cat)try{await fxLoad()}catch(e){}
+   const st=(x.e&&(FXE[x.e]||vidOf(x.e)))?x.e:null;
    if(((x.r||0)>=6||st)&&!entSeen(sid)){entMark(sid);showBanner(sid===me.id?(me.display_name||me.username||'Toi'):(names[sid]||'Un membre'),x.r||0,st);break}
   }
  }
@@ -12423,7 +12465,7 @@ html[data-forced="1"] #s-chat :is(#chatList,#otkPin) .chat.otk:not(.hasbn)::afte
    dl=()=>{const d=FXM.cat&&FXM.cat.deal;return d&&item(d.id)?d:null},
    pr=it=>{const d=dl();return d&&d.id===it.id?d.price:it.price},
    lab=it=>isEq(it)?'✓ Équipé':own(it.id)?'Possédé':lockR(it)?'🔒 '+esc(rkn(it.min_rank)):'<i class="bcn"></i>'+N(pr(it))+(pr(it)<it.price?' <s>'+N(it.price)+'</s>':''),
-   prev=(it,big,lite)=>it.kind==='frame'?`<div class="fxprev${big?' big':''} fxf-${it.id}">${fxAv(big?84:48)}</div>`:`<div class="fxbn"><div class="rkban rkx-${it.id}" style="--rc:${(FXE[it.id]||{}).col||'#a05cff'}">${banHTML(fxName(),0,it.id,lite)}</div></div>`;
+   prev=(it,big,lite)=>it.kind==='frame'?`<div class="fxprev${big?' big':''} fxf-${it.id}">${fxAv(big?84:48)}</div>`:it.video?`<div class="fxbn"><div class="fxvt"><span>🎬</span><small>Entrée vidéo</small></div></div>`:`<div class="fxbn"><div class="rkban rkx-${it.id}" style="--rc:${(FXE[it.id]||{}).col||'#a05cff'}">${banHTML(fxName(),0,it.id,lite)}</div></div>`;
   const head=()=>`<div class="bshead"><span>Choisis ton style</span><span class="bsb"><i class="bcn"></i>${N(FXM.bal)}</span></div>`;
   const grid=()=>{
    const cat=FXM.cat||{items:[],packs:[]};
@@ -12446,7 +12488,7 @@ html[data-forced="1"] #s-chat :is(#chatList,#otkPin) .chat.otk:not(.hasbn)::afte
    else if(FXM.bal<pr(it))a=act('Il manque '+N(pr(it)-FXM.bal)+' BeeCoins · Recharger','data-rch','alt');
    else a=act('Acheter · '+N(pr(it))+' BeeCoins',`data-buy="${esc(it.id)}"`);
    const gf=(!lockR(it)||true)?`<button type="button" class="btn-o fxgf" data-gf="${esc(it.id)}">🎁 Offrir à un ami · ${N(pr(it))} <i class="bcn"></i></button>`:'';
-   return `<div class="fxdt">${prev(it,true)}<div class="bpn"><b>${esc(it.name)}</b><span>${it.kind==='frame'?'Cadre de photo':'Bandeau d’entrée'}${own(it.id)?' · Tu le possèdes':''}</span></div>${it.kind==='entry'?'<button type="button" class="btn-o fxpl" data-play="'+esc(it.id)+'">▶ Voir l’animation</button>':''}${gf}<div class="bpa"><button type="button" class="btn-o" data-bk>← Retour</button>${a}</div></div>`;
+   return `<div class="fxdt">${prev(it,true)}<div class="bpn"><b>${esc(it.name)}</b><span>${it.kind==='frame'?'Cadre de photo':'Bandeau d’entrée'}${own(it.id)?' · Tu le possèdes':''}</span></div>${it.kind==='entry'?'<button type="button" class="btn-o fxpl" data-play="'+esc(it.id)+'">'+(it.video?'▶ Voir la vidéo':'▶ Voir l’animation')+'</button>':''}${gf}<div class="bpa"><button type="button" class="btn-o" data-bk>← Retour</button>${a}</div></div>`;
   };
   const giftView=id=>{
    const it=item(id);if(!it)return grid();
@@ -12487,7 +12529,7 @@ html[data-forced="1"] #s-chat :is(#chatList,#otkPin) .chat.otk:not(.hasbn)::afte
    if(t.classList.contains('fxc')&&t.dataset.id){sel={t:'it',id:t.dataset.id};draw();return}
    if(t.hasAttribute('data-bk')){sel=null;draw();return}
    if(t.hasAttribute('data-rch')){closeSheet();if(typeof go==='function')go('wallet');return}
-   if(t.dataset.play){const bx=sh.querySelector('.sheet,.shbox,#sh');showBanner(fxName(),0,t.dataset.play);return}
+   if(t.dataset.play){showBanner(fxName(),0,t.dataset.play,true);return}
    if(t.dataset.eq){const it=item(t.dataset.eq);t.disabled=true;if(await fxEquip(it.kind,it.id)){toast(it.kind==='frame'?'Cadre équipé ✨':'Bandeau équipé ✨');draw()}else t.disabled=false;return}
    if(t.dataset.unq){t.disabled=true;if(await fxEquip(t.dataset.unq,null))draw();else t.disabled=false;return}
    const bid=t.dataset.buy||t.dataset.buypk;
@@ -13391,6 +13433,17 @@ html:root:root:root #s-chat #otkPin .chat.otk .otm time{color:var(--muted)!impor
 html:root:root:root #s-chat #otkPin .chat.otk *{text-shadow:none!important}
 #chatList{padding-left:0!important;padding-right:0!important}
 html:root:root:root #s-chat #otkPin{padding:0!important}
+</style>
+<style id="v142">
+/* v142 — entrée vidéo plein écran */
+.vve{position:fixed;inset:0;z-index:99999;background:#000;opacity:0;transition:opacity .25s;display:flex;align-items:flex-end;justify-content:center;cursor:pointer}
+.vve.in{opacity:1}
+.vve video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
+.vve .vvc{position:relative;width:100%;padding:70px 18px calc(env(safe-area-inset-bottom,0px) + 36px);background:linear-gradient(transparent,rgba(0,0,0,.78));color:#fff;text-align:center}
+.vve .vvc small{display:block;font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;opacity:.85;margin-bottom:4px}
+.vve .vvc b{font-size:20px;font-weight:800;text-shadow:0 2px 8px rgba(0,0,0,.7)}
+.fxvt{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:42px;padding:8px 10px;border-radius:12px;background:linear-gradient(120deg,#2a1a52,#7b3fe4);color:#fff}
+.fxvt span{font-size:20px;line-height:1}.fxvt small{font-size:10.5px;font-weight:700;opacity:.9}
 </style>
 </body>
 </html>
