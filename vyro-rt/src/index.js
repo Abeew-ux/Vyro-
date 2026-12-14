@@ -3,7 +3,12 @@
    - Supabase prévient ce Worker (/push) quand un message / un appel arrive ; le Worker le renvoie aux bons téléphones.
    - Un seul Durable Object « main » garde toutes les connexions (API « hibernation » : pas de coût quand rien ne se passe). */
 
-const CORS = { 'access-control-allow-origin': '*' };
+const CORS = {
+  'access-control-allow-origin': '*',
+  'access-control-allow-methods': 'GET,PUT,DELETE,POST,OPTIONS',
+  'access-control-allow-headers': 'authorization,content-type,range,x-rt-key',
+  'access-control-expose-headers': 'content-length,content-range,accept-ranges,etag',
+};
 const J = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'content-type': 'application/json', ...CORS } });
 
 /* jeton Supabase -> identifiant utilisateur */
@@ -35,9 +40,144 @@ async function pushAuth(env, k) {
   return false;
 }
 
+
+/* ---------- fichiers (R2) : photos / vidéos / vocaux du chat, stories, vidéos d'entrée ---------- */
+const UU = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+const RE_C = new RegExp('^c/(' + UU + ')/' + UU + '\\.[a-z0-9]{2,5}$');
+const RE_S = new RegExp('^s/(' + UU + ')/' + UU + '\\.[a-z0-9]{2,5}$');
+const RE_E = /^e\/[A-Za-z0-9_-]{6,60}\.(mp4|webm)$/;
+const MAX_CHAT = 26000000, MAX_ENTRY = 6291456;
+const OKTYPE = /^(image\/(jpeg|png|webp|gif)|video\/(mp4|webm|quicktime)|audio\/(mp4|webm|ogg|mpeg|aac|x-m4a))$/;
+
+async function sbRpc(env, tok, fn, args) {
+  try {
+    const r = await fetch(env.SB_URL + '/rest/v1/rpc/' + fn, {
+      method: 'POST',
+      headers: { apikey: env.SB_KEY, Authorization: 'Bearer ' + tok, 'content-type': 'application/json' },
+      body: JSON.stringify(args || {}),
+    });
+    if (!r.ok) return null;
+    return await r.json();
+  } catch (e) { return null; }
+}
+/* ligne visible pour cette personne (les règles de sécurité de Supabase font le tri) */
+async function sbSees(env, tok, table, path) {
+  try {
+    const r = await fetch(env.SB_URL + '/rest/v1/' + table + '?select=id&limit=1&path=eq.' + encodeURIComponent('r2/' + path), {
+      headers: { apikey: env.SB_KEY, Authorization: 'Bearer ' + tok },
+    });
+    if (!r.ok) return false;
+    const j = await r.json();
+    return Array.isArray(j) && j.length > 0;
+  } catch (e) { return false; }
+}
+const MEMB = new Map();
+async function isMember(env, tok, uid, conv) {
+  const k = uid + '|' + conv, c = MEMB.get(k);
+  if (c && c > Date.now()) return true;
+  const j = await sbRpc(env, tok, 'vyro_is_member', { cid: conv });
+  if (j === true) { MEMB.set(k, Date.now() + 300000); if (MEMB.size > 2000) MEMB.clear(); return true; }
+  return false;
+}
+
+async function media(req, env, u) {
+  const key = decodeURIComponent(u.pathname.slice(3));            /* /m/<clé> */
+  const kind = key[0];
+  if (!RE_C.test(key) && !RE_S.test(key) && !RE_E.test(key)) return J({ error: 'chemin' }, 400);
+
+  /* vidéos d'entrée : lecture publique (mise en cache), écriture réservée à l'admin */
+  if (kind === 'e' && (req.method === 'GET' || req.method === 'HEAD')) {
+    const o = await env.MEDIA.get(key, { range: req.headers });
+    if (!o) return J({ error: 'introuvable' }, 404);
+    return objResp(o, 'public, max-age=31536000, immutable', req.method === 'HEAD');
+  }
+
+  const bt = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '') || u.searchParams.get('t') || '';
+  const uid = await who(env, bt);
+  if (!uid) return J({ error: 'non autorisé' }, 401);
+
+  if (req.method === 'GET' || req.method === 'HEAD') {
+    let ok = false;
+    if (kind === 'c') ok = await isMember(env, bt, uid, RE_C.exec(key)[1]) && await sbSees(env, bt, 'vyro_media', key);
+    else if (kind === 's') ok = await sbSees(env, bt, 'vyro_stories', key);
+    if (!ok) return J({ error: 'refusé' }, 403);
+    const o = await env.MEDIA.get(key, { range: req.headers });
+    if (!o) return J({ error: 'introuvable' }, 404);
+    return objResp(o, 'private, max-age=3600', req.method === 'HEAD');
+  }
+
+  if (req.method === 'PUT') {
+    let ok = false;
+    const len = parseInt(req.headers.get('content-length') || '0', 10);
+    const ct = (req.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    if (kind === 'e') {
+      if (len > MAX_ENTRY) return J({ error: 'too_large' }, 413);
+      if (!/^video\/(mp4|webm)$/.test(ct)) return J({ error: 'type' }, 415);
+      ok = (await sbRpc(env, bt, 'vyro_is_admin', {})) === true;
+    } else {
+      if (len > MAX_CHAT) return J({ error: 'too_large' }, 413);
+      if (!OKTYPE.test(ct)) return J({ error: 'type' }, 415);
+      if (kind === 'c') ok = await isMember(env, bt, uid, RE_C.exec(key)[1]);
+      else ok = RE_S.exec(key)[1] === uid;
+    }
+    if (!ok) return J({ error: 'refusé' }, 403);
+    if (!len) return J({ error: 'vide' }, 400);
+    if (kind !== 'e' && await env.MEDIA.head(key)) return J({ error: 'existe' }, 409);
+    const body = await req.arrayBuffer();
+    if (body.byteLength > (kind === 'e' ? MAX_ENTRY : MAX_CHAT)) return J({ error: 'too_large' }, 413);
+    await env.MEDIA.put(key, body, { httpMetadata: { contentType: ct }, customMetadata: { by: uid } });
+    return J({ ok: true });
+  }
+
+  if (req.method === 'DELETE') {
+    let ok = false;
+    if (kind === 'e') ok = (await sbRpc(env, bt, 'vyro_is_admin', {})) === true;
+    else if (kind === 's') ok = RE_S.exec(key)[1] === uid;
+    else ok = await isMember(env, bt, uid, RE_C.exec(key)[1]);
+    if (!ok) return J({ error: 'refusé' }, 403);
+    await env.MEDIA.delete(key);
+    return J({ ok: true });
+  }
+  return J({ error: 'méthode' }, 405);
+}
+
+function objResp(o, cache, head) {
+  const h = new Headers(CORS);
+  o.writeHttpMetadata(h);
+  h.set('etag', o.httpEtag);
+  h.set('accept-ranges', 'bytes');
+  h.set('cache-control', cache);
+  let st = 200, size = o.size, len = size;
+  if (o.range) {
+    const off = o.range.offset !== undefined ? o.range.offset : Math.max(0, size - o.range.suffix);
+    len = o.range.length !== undefined ? o.range.length : size - off;
+    h.set('content-range', 'bytes ' + off + '-' + (off + len - 1) + '/' + size);
+    st = 206;
+  }
+  h.set('content-length', String(len));
+  return new Response(head ? null : o.body, { status: st, headers: h });
+}
+
+/* ménage : les fichiers du chat sont gardés 7 jours au plus, les stories 2 jours (suppression normale = dès réception par tous) */
+async function sweepR2(env) {
+  const now = Date.now();
+  for (const [prefix, ttl] of [['c/', 7 * 864e5], ['s/', 2 * 864e5]]) {
+    let cursor;
+    do {
+      const l = await env.MEDIA.list({ prefix, limit: 500, cursor });
+      const dead = l.objects.filter(o => now - new Date(o.uploaded).getTime() > ttl).map(o => o.key);
+      if (dead.length) await env.MEDIA.delete(dead);
+      cursor = l.truncated ? l.cursor : undefined;
+    } while (cursor);
+  }
+}
+
 export default {
+  async scheduled(ev, env, ctx) { ctx.waitUntil(sweepR2(env)); },
   async fetch(req, env) {
     const u = new URL(req.url);
+    if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
+    if (u.pathname.startsWith('/m/')) return media(req, env, u);
     if (u.pathname === '/' || u.pathname === '/health') return J({ ok: true, service: 'vyro-rt' });
     const hub = env.HUB.get(env.HUB.idFromName('main'));
 
