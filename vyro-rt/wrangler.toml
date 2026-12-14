@@ -7,6 +7,13 @@ workers_dev = true
 name = "HUB"
 class_name = "Hub"
 
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "vyro-media"
+
+[triggers]
+crons = ["23 3 * * *"]
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Hub"]
