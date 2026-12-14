@@ -1407,7 +1407,7 @@ i.lk .ic{width:13px;height:13px}
   </div>
   <div class="card" style="margin-top:14px">
    <div class="row" data-go="logout"><span class="ri" data-i="back"></span><div class="rt"><b>Se déconnecter</b></div></div>
-   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 145</p>
+   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 147</p>
   </div>
  </div>
 </section>
@@ -1819,6 +1819,16 @@ async function fetchChatBlob(id){
  if(!row)return gone();
  if(row.path){
   if(row.gone_at)return gone();
+  if(row.path.indexOf('r2/')===0){
+   try{
+    const b=await r2Base(),t=await r2Tok();if(!b||!t)return null;
+    const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),90000);
+    const r=await fetch(b+'/m/'+row.path.slice(3),{headers:{Authorization:'Bearer '+t},signal:ac.signal});clearTimeout(tm);
+    if(r.status===404)return gone();
+    if(!r.ok)return null;
+    const bl=await r.blob();return bl.size?bl:null;
+   }catch(e){return null}
+  }
   try{
    const {data,error}=await sb.storage.from('vyro-tmp').download(row.path);
    if(error||!data){const m=String((error&&error.message)||'');return /not.?found|404|400/i.test(m+String(error&&(error.status||error.statusCode)))?gone():null}
@@ -1843,7 +1853,7 @@ async function mackFlush(){
  try{
   const ids=[...MQ].slice(0,60);
   const {data,error}=await sb.rpc('vyro_media_ack',{p_ids:ids});
-  if(!error){ids.forEach(i=>MQ.delete(i));saveMQ();if(data&&data.length)await sb.storage.from('vyro-tmp').remove(data)}
+  if(!error){ids.forEach(i=>MQ.delete(i));saveMQ();if(data&&data.length)await rmPaths(data)}
  }catch(e){}
  _mkBusy=false;
  if(MQ.size&&!_mkT)_mkT=setTimeout(()=>{_mkT=0;mackFlush()},2500);
@@ -1852,7 +1862,7 @@ async function mediaSweep(){
  if(!me||!sb)return;let t=0;try{t=+localStorage.getItem('vyro_sw')||0}catch(e){}
  if(Date.now()-t<216e5)return;
  try{localStorage.setItem('vyro_sw',String(Date.now()))}catch(e){}
- try{const {data}=await sb.rpc('vyro_stale_paths');if(data&&data.length)await sb.storage.from('vyro-tmp').remove(data)}catch(e){}
+ try{const {data}=await sb.rpc('vyro_stale_paths');if(data&&data.length)await rmPaths(data)}catch(e){}
 }
 async function dropMsgs(list){
  if(!list.length)return;
@@ -1975,17 +1985,25 @@ async function markDelivered(ids){
  ids.forEach(id=>delete PEND[id]);savePend();
  if(cur){let ch=false;cur.msgs.forEach(m=>{if(ids.includes(m.id)&&!m.dlv){m.dlv=1;ch=true}});if(ch)renderMsgs()}
 }
-let syncing=false,syncAgain=false;
+let syncing=false,syncAgain=false,syncFails=0,syncRT=null;
+async function inboxCall(){
+ const ctl=typeof AbortController!=='undefined'?new AbortController():null,tm=ctl?setTimeout(()=>ctl.abort(),8000):0;
+ try{
+  const q=sb.rpc('vyro_inbox',{p_limit:300});
+  return await (ctl&&q&&q.abortSignal?q.abortSignal(ctl.signal):q);
+ }catch(e){return{data:null,error:e||{message:'net'}}}
+ finally{clearTimeout(tm)}
+}
 async function syncInbox(){
  if(!me)return;
  if(syncing){syncAgain=true;return}
- syncing=true;
+ syncing=true;let failed=false;
  try{
   do{
    syncAgain=false;
    for(let n=0;n<6;n++){
-    const {data,error}=await sb.rpc('vyro_inbox',{p_limit:300});
-    if(error)break;
+    const {data,error}=await inboxCall();
+    if(error){failed=true;break}
     const rows=data||[];
     await ingest(rows,{sync:true});
     if(rows.length<300)break;
@@ -1999,10 +2017,15 @@ async function syncInbox(){
     if(dl.length)await markDelivered(dl);
    }
   }while(syncAgain);
- }catch(e){}
- finally{syncing=false}
+ }catch(e){failed=true}
+ finally{
+  syncing=false;
+  if(failed){                       /* réseau pas encore réveillé : on réessaie vite (1,5 s · 3 s · 6 s · 12 s) */
+   if(syncFails<4&&!syncRT){const d=1500*Math.pow(2,syncFails);syncFails++;syncRT=setTimeout(()=>{syncRT=null;syncInbox()},d)}
+  }else syncFails=0;
+ }
 }
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncInbox()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){syncInbox();setTimeout(syncInbox,2500)}});
 window.addEventListener('online',()=>syncInbox());
 setInterval(()=>{if(!document.hidden&&me)syncInbox()},45000);
 
@@ -3803,7 +3826,30 @@ async function shrinkVideo(file,onP,allowWebm){
 }
 async function avBlob(f){let b=await squareJpeg(f,384);if(b.size>190000)b=await squareJpeg(f,256);return b}
 async function avPut(b){const u=await sb.storage.from('vyro-avatars').upload(me.id+'.jpg',b,{upsert:true,contentType:'image/jpeg',cacheControl:'3600'});if(u.error)throw u.error}
+/* fichiers du chat / stories : Cloudflare R2 (chemin « r2/… ») ; repli Supabase seulement si le temps réel Cloudflare est désactivé */
+async function r2Base(){try{const u=window.vyroRTBase?await window.vyroRTBase():'';return u?String(u).replace(/\/+$/,''):''}catch(e){return ''}}
+async function r2Tok(){try{const r=await sb.auth.getSession();return r&&r.data&&r.data.session&&r.data.session.access_token||''}catch(e){return ''}}
+async function rmPaths(list){
+ if(!list||!list.length)return;
+ const old=list.filter(p=>String(p).indexOf('r2/')!==0),neu=list.filter(p=>String(p).indexOf('r2/')===0);
+ if(old.length){try{await sb.storage.from('vyro-tmp').remove(old)}catch(e){}}
+ if(neu.length){
+  const b=await r2Base(),t=await r2Tok();if(!b||!t)return;
+  await Promise.all(neu.map(p=>fetch(b+'/m/'+p.slice(3),{method:'DELETE',headers:{Authorization:'Bearer '+t}}).catch(()=>{})));
+ }
+}
 function stUp(path,blob,ct,onProg){
+ if(path.indexOf('r2/')===0)return Promise.all([r2Base(),r2Tok()]).then(([b,t])=>new Promise((ok,ko)=>{
+  if(!b||!t)return ko(new Error('unauthorized'));
+  if(blob.size>26000000)return ko(new Error('too_large'));
+  const x=new XMLHttpRequest();x.open('PUT',b+'/m/'+path.slice(3));
+  x.setRequestHeader('Authorization','Bearer '+t);x.setRequestHeader('Content-Type',ct);
+  if(onProg)x.upload.onprogress=e=>{if(e.lengthComputable)onProg(e.loaded/e.total)};
+  x.onerror=()=>ko(new Error('network'));
+  x.ontimeout=()=>ko(new Error('network'));x.timeout=180000;
+  x.onload=()=>{if(x.status>=200&&x.status<300)ok();else ko(new Error(x.status===413?'too_large':'upload_failed'))};
+  x.send(blob);
+ }));
  return sb.auth.getSession().then(({data:{session}})=>new Promise((ok,ko)=>{
   if(!session)return ko(new Error('unauthorized'));
   if(blob.size>26000000)return ko(new Error('too_large'));
@@ -3840,6 +3886,11 @@ const SU=new Map();
 async function storySrc(it){
  if(!it.path)return surl(it.id);
  const c=SU.get(it.id);if(c&&c.e>Date.now())return c.u;
+ if(it.path.indexOf('r2/')===0){
+  const b=await r2Base(),t=await r2Tok();if(!b||!t)throw new Error('x');
+  const u=b+'/m/'+it.path.slice(3)+'?t='+encodeURIComponent(t);
+  SU.set(it.id,{u,e:Date.now()+1200e3});return u;
+ }
  const {data,error}=await sb.storage.from('vyro-tmp').createSignedUrl(it.path,3600);
  if(error||!data)throw error||new Error('x');
  SU.set(it.id,{u:data.signedUrl,e:Date.now()+3000e3});return data.signedUrl;
@@ -3975,7 +4026,7 @@ $('#svDel').onclick=async()=>{
  if(!confirm('Supprimer cette story ?')){svPause(false);return}
  const {error}=await sb.from('vyro_stories').delete().eq('id',it.id);
  if(error){toast('Suppression impossible');svPause(false);return}
- if(it.path)sb.storage.from('vyro-tmp').remove([it.path]).catch(()=>{});
+ if(it.path)rmPaths([it.path]).catch(()=>{});
  g.items.splice(sv.ii,1);
  if(!g.items.length){stories=stories.filter(x=>x!==g);renderStories();back();toast('Story supprimée');return}
  if(sv.ii>=g.items.length)sv.ii=g.items.length-1;
@@ -3987,10 +4038,10 @@ $('#svDel').onclick=async()=>{
 async function publishStory(blob,kind,dur,onProg){
  const {data:{session}}=await sb.auth.getSession();
  if(!session)throw new Error('unauthorized');
- const ct=String(blob.type||(kind==='image'?'image/jpeg':'video/mp4')).split(';')[0],path='s/'+me.id+'/'+uuid4()+'.'+extOf(ct);
+ const ct=String(blob.type||(kind==='image'?'image/jpeg':'video/mp4')).split(';')[0],path=((await r2Base())?'r2/':'')+'s/'+me.id+'/'+uuid4()+'.'+extOf(ct);
  await stUp(path,blob,ct,p=>{if(onProg)onProg(Math.round(p*100))});
  const {error}=await sb.from('vyro_stories').insert({user_id:me.id,kind,path,duration:kind==='video'?(dur||null):null});
- if(error){sb.storage.from('vyro-tmp').remove([path]).catch(()=>{});throw error}
+ if(error){rmPaths([path]).catch(()=>{});throw error}
  await loadStories();
 }
 function addStory(){if(MEDIA_URL&&navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)openCam();else addStorySheet()}
@@ -4640,10 +4691,10 @@ async function sendChatMedia(kind,blob,name,dur,sticker){
  const c=cur;if(!c)return;
  const up=$('#tUp');up.hidden=false;up.firstChild.style.width='6%';
  try{
-  const ct=String(blob.type||(kind==='image'?'image/jpeg':kind==='audio'?'audio/webm':'video/mp4')).split(';')[0],path='c/'+c.id+'/'+uuid4()+'.'+extOf(ct);
+  const ct=String(blob.type||(kind==='image'?'image/jpeg':kind==='audio'?'audio/webm':'video/mp4')).split(';')[0],path=((await r2Base())?'r2/':'')+'c/'+c.id+'/'+uuid4()+'.'+extOf(ct);
   await stUp(path,blob,ct,p=>{up.firstChild.style.width=Math.max(6,Math.round(p*100))+'%'});
   const {data,error}=await sb.from('vyro_media').insert({conversation_id:c.id,sender_id:me.id,kind,path,duration:dur||null}).select('id').single();
-  if(error){sb.storage.from('vyro-tmp').remove([path]).catch(()=>{});throw error}
+  if(error){rmPaths([path]).catch(()=>{});throw error}
   try{await LDB.set('blobs',data.id,blob);BU.set(data.id,URL.createObjectURL(blob))}catch(e){}
   await sendBody('[med:'+kind+':'+data.id+(sticker?':s':'')+']',c);
  }catch(x){toast(x&&x.message==='too_large'?'Fichier trop lourd (25 Mo maximum)':'Envoi impossible, réessaie')}
@@ -12477,7 +12528,7 @@ html[data-forced="1"] #s-chat :is(#chatList,#otkPin) .chat.otk:not(.hasbn)::afte
  window.__fxFire=r=>{
   try{
    if(!me||!r||r.u===me.id||curScreen!=='thread'||!cur||cur.id!==r.c||document.hidden)return;
-   if(typeof r.v!=='string'||r.v.indexOf('https://cetbspgxsqbaousqrara.supabase.co/storage/v1/object/public/vyro-fxvid/')!==0)return;
+   if(typeof r.v!=='string'||(r.v.indexOf('https://cetbspgxsqbaousqrara.supabase.co/storage/v1/object/public/vyro-fxvid/')!==0&&!/^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev\/m\/e\/[A-Za-z0-9_-]{6,60}\.(mp4|webm)$/.test(r.v)))return;
    if(document.querySelector('.vve'))return;
    const nm=String(r.n||'Un membre').slice(0,40);
    showVideoEntry(nm,r.v,false).then(ok=>{if(!ok)showBanner(nm,0,null)});
@@ -13141,10 +13192,10 @@ html.lite .fxprev::before,html.lite .fxprev::after{animation:none!important}
   }
  };
  const stopPing=()=>{clearInterval(pingT);clearTimeout(pongT);pingT=null};
- const ping=()=>{
+ const ping=ms=>{
   if(!ws||ws.readyState!==1)return;
   try{ws.send('ping')}catch(e){return}
-  clearTimeout(pongT);pongT=setTimeout(()=>{try{ws&&ws.close()}catch(e){}},12000);
+  clearTimeout(pongT);pongT=setTimeout(()=>{try{ws&&ws.close()}catch(e){}},ms||12000);
  };
  const schedule=()=>{
   clearTimeout(rtm);
@@ -13203,10 +13254,11 @@ html.lite .fxprev::before,html.lite .fxprev::after{animation:none!important}
  };
  document.addEventListener('visibilitychange',()=>{
   if(document.hidden||!me)return;
-  if(!ws){tries=0;open()}else if(up)ping();
+  if(!ws){tries=0;open()}else if(up)ping(4000);
  });
  addEventListener('online',()=>{if(me&&!ws){tries=0;open()}});
  window.vyroRT=()=>up?'Cloudflare ✓':(url?'Supabase (repli)':'Supabase');
+ window.vyroRTBase=async()=>{try{return await getUrl()||''}catch(e){return ''}};
 })();
 
 /* ---------- démarrage ---------- */
