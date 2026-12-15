@@ -247,7 +247,40 @@ export class Hub {
     return { sent: n };
   }
 
-  webSocketMessage() { /* les téléphones n'envoient que « ping » (répondu automatiquement) */ }
+  /* « écrit… » : {"t":"sub","c":id} (je regarde cette conversation) · {"t":"typ","c":id,"to":[uid]} (j'écris) */
+  webSocketMessage(ws, data) {
+    if (typeof data !== 'string' || data.length > 400 || data.charCodeAt(0) !== 123) return;
+    let m = null;
+    try { m = JSON.parse(data); } catch (e) { return; }
+    if (!m || typeof m !== 'object') return;
+    const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    let att = null;
+    try { att = ws.deserializeAttachment(); } catch (e) {}
+    if (!att || !att.uid) return;
+    if (m.t === 'sub') {
+      const c = typeof m.c === 'string' && UUID.test(m.c) ? m.c : '';
+      try { ws.serializeAttachment({ uid: att.uid, c, at: att.at || 0 }); } catch (e) {}
+      return;
+    }
+    if (m.t !== 'typ' || typeof m.c !== 'string' || !UUID.test(m.c)) return;
+    const now = Date.now();
+    if (now - (att.at || 0) < 1500) return; /* au plus une trame toutes les 1,5 s par téléphone */
+    try { ws.serializeAttachment({ uid: att.uid, c: att.c || '', at: now }); } catch (e) {}
+    const out = JSON.stringify({ t: 'typ', c: m.c, u: att.uid });
+    if (Array.isArray(m.to) && m.to.length) {
+      for (const uid of new Set(m.to.slice(0, 3))) {
+        if (typeof uid !== 'string' || uid === att.uid || uid.length > 40) continue;
+        for (const w of this.state.getWebSockets(uid)) { try { w.send(out); } catch (e) {} }
+      }
+    } else {
+      for (const w of this.state.getWebSockets()) {
+        if (w === ws) continue;
+        let a = null;
+        try { a = w.deserializeAttachment(); } catch (e) {}
+        if (a && a.c === m.c && a.uid !== att.uid) { try { w.send(out); } catch (e) {} }
+      }
+    }
+  }
   webSocketClose(ws, code) { try { ws.close(code && code !== 1005 && code !== 1006 ? code : 1000, 'bye'); } catch (e) {} }
   webSocketError() {}
 }
