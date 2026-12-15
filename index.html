@@ -1407,7 +1407,7 @@ i.lk .ic{width:13px;height:13px}
   </div>
   <div class="card" style="margin-top:14px">
    <div class="row" data-go="logout"><span class="ri" data-i="back"></span><div class="rt"><b>Se déconnecter</b></div></div>
-   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 147</p>
+   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 148</p>
   </div>
  </div>
 </section>
@@ -2075,7 +2075,7 @@ function renderChats(){
  const cnt=t=>chats.filter(c=>t==='all'||c.type===t).length;
  $('#chips').innerHTML=[['all','Toutes'],['group','Room'],['friend','Amis']].map(([k,l])=>`<button class="chip ${filter===k?'cur':''}" data-f="${k}">${l}<em>${cnt(k)}</em></button>`).join('');
  const list=chats.filter(c=>(filter==='all'||c.type===filter)&&c.name.toLowerCase().includes(q));
- $('#chatList').innerHTML=list.map(c=>`<div class="chat" data-id="${c.id}">${av(c,52,'')}<div class="cm"><div class="r1"><b>${esc(c.name)}${c.ttl?`<em class="eph" title="Messages éphémères">${I('clock')}</em>`:''}</b><span class="tm ${c.unread?'hot':''}">${tfmt(c.at)}</span></div><div class="r2"><span class="lm">${esc(c.last)}</span>${c.unread?`<span class="bdg">${c.unread}</span>`:''}</div></div></div>`).join('')||`<div class="emptyart">${chats.length?'':ART_CHAT}<p>${chats.length?'Aucune conversation trouvée':'Aucune conversation pour l’instant.<br>Appuie sur + pour écrire à quelqu’un.'}</p></div>`;
+ $('#chatList').innerHTML=list.map(c=>`<div class="chat" data-id="${c.id}">${av(c,52,'')}<div class="cm"><div class="r1"><b>${esc(c.name)}${c.ttl?`<em class="eph" title="Messages éphémères">${I('clock')}</em>`:''}</b><span class="tm ${c.unread?'hot':''}">${tfmt(c.at)}</span></div><div class="r2"><span class="lm${TY[c.id]?' typ':''}">${TY[c.id]?typLbl(c,TY[c.id].n)+typDots():esc(c.last)}</span>${c.unread?`<span class="bdg">${c.unread}</span>`:''}</div></div></div>`).join('')||`<div class="emptyart">${chats.length?'':ART_CHAT}<p>${chats.length?'Aucune conversation trouvée':'Aucune conversation pour l’instant.<br>Appuie sur + pour écrire à quelqu’un.'}</p></div>`;
  const tot=chats.reduce((s,c)=>s+c.unread,0),nb=$('#nbChat');
  if(nb){nb.hidden=!tot;nb.textContent=tot>99?'99+':tot}
  document.title=(tot?'('+tot+') ':'')+'VYRO — Chat • Vidéos • Communauté';
@@ -2096,11 +2096,36 @@ const dur2=s=>Math.floor(s/60)+':'+p2(s%60);
 const ttlLabel=h=>!h?'':h===24?'24 h':h%24===0?(h/24)+' jours':h+' h';
 const RXE=['❤️','😂','😮','😢','👍','🙏'];
 function dayLabel(d){const n=new Date(),y=new Date(n);y.setDate(n.getDate()-1);return d.toDateString()===n.toDateString()?'Aujourd’hui':d.toDateString()===y.toDateString()?'Hier':p2(d.getDate())+'/'+p2(d.getMonth()+1)+'/'+d.getFullYear()}
+const TY={};
+function typDots(){return '<i class="tdots"><b></b><b></b><b></b></i>'}
+function typLbl(c,u){return c.type==='group'&&u&&u!==true?esc(u)+' écrit':'écrit'}
+function typRow(id){
+ const row=document.querySelector('#chatList .chat[data-id="'+id+'"] .lm');if(!row)return;
+ const c=chats.find(x=>x.id===id),t=TY[id];
+ if(t&&c){row.classList.add('typ');row.innerHTML=typLbl(c,t.n)+typDots()}
+ else if(c){row.classList.remove('typ');row.textContent=c.last||''}
+}
+window.__typRecv=function(m){
+ try{
+  const c=m&&m.c,u=m&&m.u;if(!c||!u||!me||u===me.id)return;
+  const ch=chats.find(x=>x.id===c);if(!ch)return;
+  const nm=ch.type==='group'?((cur&&cur.id===c&&names[u])||true):true;
+  const was=!!TY[c];
+  if(TY[c])clearTimeout(TY[c].t);
+  TY[c]={n:nm,t:setTimeout(()=>{delete TY[c];typRow(c)},3400)};
+  if(!was)typRow(c);else if(ch.type==='group')typRow(c);
+  if(cur&&cur.id===c){typUid=u;typing=nm;clearTimeout(typT);typT=setTimeout(()=>{typing=null;setStatus()},3200);setStatus()}
+ }catch(e){}
+};
+window.__typSub=function(id){
+ window.__subId=id||'';
+ try{if(window.vyroRTSend)window.vyroRTSend({t:'sub',c:(cur&&cur.type==='group'&&id)?id:''})}catch(e){}
+};
 function setStatus(){
  if(!cur)return;
  const bl=cur.type!=='group'&&blocks.has(cur.uid);
  const t=bl?'Contact bloqué':typing?(cur.type==='group'&&typing!==true?typing+' écrit…':'écrit…'):[(cur.type!=='group'&&typeof presText==='function'?presText(cur):''),cur.ttl?'⏱ '+ttlLabel(cur.ttl):''].filter(Boolean).join(' · ')||(cur.type==='group'?'Groupe':'');
- const e=$('#tSt');e.textContent=t;e.classList.toggle('typ',!!typing);
+ const e=$('#tSt');if(typing&&!bl)e.innerHTML=typLbl(cur,typing)+typDots();else e.textContent=t;e.classList.toggle('typ',!!typing&&!bl);
  $('#tCallA').hidden=$('#tCallV').hidden=cur.type==='group';
 }
 let LIM=0;const MC={};
@@ -2124,7 +2149,7 @@ async function openThread(id){
  $('#stkp').classList.remove('on');$('#tMsgs').innerHTML='';
  $('#tAv').innerHTML=av(cur,44);$('#tName').textContent=cur.name;setStatus();if(typeof refreshPres==='function')refreshPres();setReply(null);
  $('#tIn').value='';syncSend();
- push('thread');joinTyping(id);
+ push('thread');joinTyping(id);try{window.__typSub(id)}catch(e){}
  if(mc)renderMsgs();
  const mp=sb.from('vyro_members').select('user_id,last_read_at,profile:vyro_profiles!vyro_members_user_id_fkey(username,display_name,avatar_url,avatar_cfg)').eq('conversation_id',id);
  let loc=[],rxs=[];
@@ -2146,7 +2171,7 @@ async function openThread(id){
 function leaveThread(){
  mcSave();
  if(tchan){try{sb.removeChannel(tchan)}catch(e){}tchan=null}
- clearTimeout(typT);typing=null;
+ clearTimeout(typT);typing=null;try{window.__typSub('')}catch(e){}
  if(vr)stopVoice(false);
  document.querySelectorAll('#tMsgs video,#tMsgs audio').forEach(v=>{try{v.pause()}catch(e){}});
 }
@@ -2276,7 +2301,12 @@ $('#tForm').onsubmit=async e=>{
 };
 $('#tIn').addEventListener('input',()=>{
  syncSend();
- if(tchan&&Date.now()-typSent>2500&&$('#tIn').value){typSent=Date.now();try{tchan.send({type:'broadcast',event:'typing',payload:{uid:me.id}})}catch(e){}}
+ if(cur&&Date.now()-typSent>2500&&$('#tIn').value){
+  typSent=Date.now();
+  let ok=false;
+  try{if(window.vyroRTSend)ok=window.vyroRTSend(cur.type==='group'?{t:'typ',c:cur.id}:{t:'typ',c:cur.id,to:[cur.uid]})}catch(e){}
+  if(!ok&&tchan){try{tchan.send({type:'broadcast',event:'typing',payload:{uid:me.id}})}catch(e){}}
+ }
 });
 function joinTyping(id){
  if(tchan){try{sb.removeChannel(tchan)}catch(e){}}
@@ -10584,7 +10614,7 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
     const a=r&&r.data;
     if(a&&a.ends_in>-60&&!(GQ.sid===a.id&&$('#sh').classList.contains('on'))){
      gqBan.hidden=false;
-     gqBan.textContent=a.start_in>0?'🧠 Quiz '+gqName(a.level)+' · début dans '+Math.ceil(a.start_in)+' s — Rejoindre':a.ends_in>0?'🧠 Quiz '+gqName(a.level)+' en cours — Rejoindre':'🧠 Quiz terminé — voir le classement';
+     const qn=(a.anime?a.anime+' ':'')+gqName(a.level);gqBan.textContent=a.start_in>0?'🧠 Quiz '+qn+' · début dans '+Math.ceil(a.start_in)+' s — Rejoindre':a.ends_in>0?'🧠 Quiz '+qn+' en cours — Rejoindre':'🧠 Quiz terminé — voir le classement';
      gqBan.dataset.sid=a.id;
     }else gqBan.hidden=true;
    }catch(e){}
@@ -10595,22 +10625,44 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
  tq.onclick=()=>gqOpen();
  window.__gqOpen=()=>gqOpen();
  const gqStop=()=>{GQ.sid=null;if(GQ.timer){clearTimeout(GQ.timer);GQ.timer=null}if(GQ.tick){clearInterval(GQ.tick);GQ.tick=null}};
- function gqPicker(msg){
+ var GQA={at:0,list:null};
+ async function gqAnimes(){
+  if(GQA.list&&Date.now()-GQA.at<600000)return GQA.list;
+  try{const r=await TO(sb.rpc('vyro_quiz_animes'),7000);if(r&&Array.isArray(r.data)){GQA.list=r.data;GQA.at=Date.now()}}catch(e){}
+  return GQA.list||[];
+ }
+ async function gqPicker(msg,anime){
   gqStop();
-  const s=openSheet('🧠 Quiz · '+esc(W.room?W.room.name:'Groupe'),`<p class="gqm">${msg||'10 questions sur les animes, pour tout le groupe. Plus tu réponds vite, plus tu gagnes de points !'}</p>
-   <div class="gqlv">${QLV.map(l=>`<button type="button" data-l="${l[0]}"><span>${l[1]}</span><b>${l[2]}</b><small>${l[3]}</small></button>`).join('')}</div><button type="button" class="gqwk" id="gqWk">${GQFL} Classement de la semaine &amp; badges</button>`);
+  const ttl='🧠 Quiz · '+esc(W.room?W.room.name:'Groupe');
+  if(anime===undefined){
+   const L=await gqAnimes();
+   if(L.length){
+    const s=openSheet(ttl,`<p class="gqm">${msg||'Choisis un anime : le quiz sera sur cet anime. 10 questions, de Facile à Pro.'}</p>
+     <div class="gqan"><button type="button" data-a="" class="gqmix"><span>🎲</span><b>Mix général</b><small>Tous les animes</small></button>${L.map(a=>`<button type="button" data-a="${esc(a.k)}"><span>${esc(a.e||'🎌')}</span><b>${esc(a.n)}</b></button>`).join('')}</div><button type="button" class="gqwk" id="gqWk">${GQFL} Classement de la semaine &amp; badges</button>`);
+    {const wk=s.querySelector('#gqWk');if(wk)wk.onclick=()=>gqWeek(()=>gqPicker())}
+    s.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>gqPicker(msg,b.dataset.a||null));
+    return;
+   }
+   anime=null;
+  }
+  const AN=anime&&(GQA.list||[]).find(x=>x.k===anime);
+  const cnt=l=>AN&&AN.c?(AN.c[l]||0):99;
+  const head=AN?`<button type="button" class="gqback" id="gqBk">← Changer d’anime</button><p class="gqm"><b>${esc(AN.e||'🎌')} ${esc(AN.n)}</b> · choisis la difficulté</p>`:`<p class="gqm">${msg||'10 questions sur les animes, pour tout le groupe. Plus tu réponds vite, plus tu gagnes de points !'}</p>`+((GQA.list||[]).length?'<button type="button" class="gqback" id="gqBk">← Changer d’anime</button>':'');
+  const s=openSheet(ttl,head+`<div class="gqlv">${QLV.map(l=>`<button type="button" data-l="${l[0]}"${cnt(l[0])<3?' disabled':''}><span>${l[1]}</span><b>${l[2]}</b><small>${l[3]}${AN?' · '+cnt(l[0])+' questions':''}</small></button>`).join('')}</div><button type="button" class="gqwk" id="gqWk">${GQFL} Classement de la semaine &amp; badges</button>`);
   {const wk=s.querySelector('#gqWk');if(wk)wk.onclick=()=>gqWeek(()=>gqPicker())}
+  {const bk=s.querySelector('#gqBk');if(bk)bk.onclick=()=>gqPicker(msg)}
   s.querySelectorAll('[data-l]').forEach(b=>b.onclick=async()=>{
    if(GQ.busy)return;GQ.busy=1;s.querySelectorAll('button').forEach(x=>x.disabled=true);
    try{
-    const {data,error}=await TO(sb.rpc('vyro_quiz_start',{p_cid:W.room.id,p_level:b.dataset.l}),10000);
+    const args={p_cid:W.room.id,p_level:b.dataset.l};if(anime)args.p_anime=anime;
+    const {data,error}=await TO(sb.rpc('vyro_quiz_start',args),10000);
     if(error){
      const m=String(error.message||'');
      if(/quiz_en_cours/.test(m)){const r=await sb.rpc('vyro_quiz_active',{p_cid:W.room.id});if(r.data&&r.data.id){GQ.busy=0;gqPlay(r.data.id);return}toast('Un quiz vient de se terminer · réessaie dans un instant')}
-     else toast(/non_membre/.test(m)?'Rejoins d’abord le groupe':'Impossible de lancer le quiz');
-     s.querySelectorAll('button').forEach(x=>x.disabled=false);
+     else toast(/non_membre/.test(m)?'Rejoins d’abord le groupe':/pas_assez|questions/.test(m)?'Pas assez de questions pour ce niveau':'Impossible de lancer le quiz');
+     s.querySelectorAll('button').forEach(x=>{if(!(x.dataset.l&&cnt(x.dataset.l)<3))x.disabled=false});
     }else{GQ.busy=0;gqPlay(data);return}
-   }catch(e){toast('Connexion trop lente · réessaie');s.querySelectorAll('button').forEach(x=>x.disabled=false)}
+   }catch(e){toast('Connexion trop lente · réessaie');s.querySelectorAll('button').forEach(x=>{if(!(x.dataset.l&&cnt(x.dataset.l)<3))x.disabled=false})}
    GQ.busy=0;
   });
  }
@@ -10651,7 +10703,7 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
   if(rem<=0&&st.phase!=='done'&&performance.now()-GQ.lastPoll>700){GQ.lastPoll=performance.now();gqPoll()}
   if(key!==GQ.key){
    GQ.key=key;GQ.pick=(st.mine&&st.mine.choice!=null)?st.mine.choice:null;
-   const top=`<div class="gqt"><span>${QLV.find(x=>x[0]===st.level)?QLV.find(x=>x[0]===st.level)[1]:''} ${esc(gqName(st.level))}</span><span id="gqS" class="gqfl"></span><span id="gqP">${st.players||0} joueur${st.players>1?'s':''}</span></div>`;
+   const top=`<div class="gqt"><span>${QLV.find(x=>x[0]===st.level)?QLV.find(x=>x[0]===st.level)[1]:''} ${esc((st.anime?st.anime+' · ':'')+gqName(st.level))}</span><span id="gqS" class="gqfl"></span><span id="gqP">${st.players||0} joueur${st.players>1?'s':''}</span></div>`;
    if(st.phase==='lobby'){
     B.innerHTML=top+`<div class="gqc"><p class="gqbig">Début dans <b id="gqT">${Math.ceil(rem)}</b> s</p><p class="gqm">${st.n} questions · prépare-toi !<br>Les autres membres du groupe peuvent rejoindre avec le bouton 🧠.</p></div>`;
    }else if(st.phase==='q'||st.phase==='reveal'){
@@ -12875,6 +12927,9 @@ html[data-forced="1"] #s-chat :is(#chatList,#otkPin) .chat.otk:not(.hasbn)::afte
 .gbi{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:rgba(127,127,127,.3);color:#fff}
 .gbc.on .gbi{background:var(--c);box-shadow:0 0 12px color-mix(in srgb,var(--c) 60%,transparent)}
 .gbi .gbs{width:20px;height:20px}
+.gqan{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:10px 0}.gqan button{display:flex;align-items:center;gap:8px;padding:11px 10px;border-radius:14px;border:1px solid rgba(160,110,255,.35);background:rgba(120,70,255,.14);color:#fff;text-align:left;font:inherit}.gqan button span{font-size:22px}.gqan button b{font-size:14px;line-height:1.15}.gqan button small{display:block;font-size:11px;opacity:.7;font-weight:400}.gqan .gqmix{grid-column:1/-1;background:linear-gradient(90deg,rgba(150,80,255,.35),rgba(255,70,170,.25))}.gqback{background:none;border:0;color:#c4a1ff;font:inherit;font-size:14px;padding:4px 0;margin-bottom:2px}
+.tdots{display:inline-flex;gap:3px;margin-left:5px;vertical-align:middle;font-style:normal}.tdots b{width:5px;height:5px;border-radius:50%;background:currentColor;display:block;animation:tdb 1.1s infinite ease-in-out both}.tdots b:nth-child(2){animation-delay:.15s}.tdots b:nth-child(3){animation-delay:.3s}@keyframes tdb{0%,70%,100%{transform:translateY(0);opacity:.4}35%{transform:translateY(-4px);opacity:1}}
+.clist .chat .lm.typ,#chatList .chat .lm.typ{color:#4ade80!important;font-weight:600}
 .gqwk{width:100%;margin-top:12px;padding:12px;border-radius:14px;border:0;background:rgba(124,58,237,.16);color:var(--text);font:600 14px inherit;display:flex;align-items:center;justify-content:center;gap:8px}
 .gqfi{width:15px;height:15px;fill:#fb923c;vertical-align:-2px;flex:none}.gqfl{display:inline-flex;align-items:center;gap:3px;font-weight:700;color:#fb923c}.gqfl:empty{display:none}
 .gqsr{display:flex;gap:14px;align-items:center;margin:4px 0 2px;font-size:14px}.gqsr b{color:var(--text)}
@@ -13189,6 +13244,7 @@ html.lite .fxprev::before,html.lite .fxprev::after{animation:none!important}
    case 'sig':if(m.r)onSignal(m.r);break;
    case 'fx':if(m.r&&window.__fxFire)window.__fxFire(m.r);break;
    case 'sync':syncInbox();break;
+   case 'typ':if(window.__typRecv)window.__typRecv(m);break;
   }
  };
  const stopPing=()=>{clearInterval(pingT);clearTimeout(pongT);pingT=null};
@@ -13226,6 +13282,7 @@ html.lite .fxprev::before,html.lite .fxprev::after{animation:none!important}
    if(m&&m.t==='hi'){
     clearTimeout(helloT);tries=0;
     if(!up){up=true;dropSb();try{syncInbox()}catch(e){}try{pendingInvites()}catch(e){}}
+    try{if(window.__subId&&window.__typSub)window.__typSub(window.__subId)}catch(e){}
     stopPing();pingT=setInterval(()=>{
      if(!me||(ws&&ws._uid!==me.id)){try{ws&&ws.close()}catch(e){}return}
      if(!document.hidden)ping();
@@ -13258,6 +13315,7 @@ html.lite .fxprev::before,html.lite .fxprev::after{animation:none!important}
  });
  addEventListener('online',()=>{if(me&&!ws){tries=0;open()}});
  window.vyroRT=()=>up?'Cloudflare ✓':(url?'Supabase (repli)':'Supabase');
+ window.vyroRTSend=o=>{if(up&&ws&&ws.readyState===1){try{ws.send(JSON.stringify(o));return true}catch(e){}}return false};
  window.vyroRTBase=async()=>{try{return await getUrl()||''}catch(e){return ''}};
 })();
 
