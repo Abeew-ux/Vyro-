@@ -1407,7 +1407,7 @@ i.lk .ic{width:13px;height:13px}
   </div>
   <div class="card" style="margin-top:14px">
    <div class="row" data-go="logout"><span class="ri" data-i="back"></span><div class="rt"><b>Se déconnecter</b></div></div>
-   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 148</p>
+   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 149</p>
   </div>
  </div>
 </section>
@@ -4776,7 +4776,7 @@ $('#tRecOk').onclick=()=>stopVoice(true);
 /* ---------- présence : « en ligne » / « vu à … » ---------- */
 const PRES={},PRES_AT={};
 function pingNow(force){
- if(typeof me==='undefined'||!me||(!force&&document.hidden))return;
+ if(typeof me==='undefined'||!me||(!force&&document.hidden&&!(window.__vyroBg&&window.__vyroBg())))return;
  sb.rpc('vyro_ping',{p_show:!(S.priv&&S.priv.activity===false)}).then(()=>{},()=>{});
 }
 setInterval(pingNow,30000);
@@ -4786,7 +4786,7 @@ function presText(c){
  const t=PRES[c.uid];
  if(!t)return '';
  const d=new Date(t),now=new Date(),diff=Date.now()-d.getTime();
- if(diff<75000)return '● en ligne';
+ if(diff<100000)return '● en ligne';
  const hm=d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
  if(d.toDateString()===now.toDateString())return 'vu à '+hm;
  const y=new Date(now);y.setDate(y.getDate()-1);
@@ -13225,6 +13225,61 @@ html.lite .fxprev::before,html.lite .fxprev::after{animation:none!important}
  document.head.appendChild(st);
 })();
 
+/* ===== v149 : connecté en arrière-plan comme WhatsApp (APK Android) : messages instantanés + présence « en ligne » ===== */
+(()=>{
+ const N=()=>{try{return window.VyroLive&&typeof window.VyroLive.start==='function'?window.VyroLive:null}catch(e){return null}};
+ const pref=()=>{try{return localStorage.getItem('vyro_live')!=='0'}catch(e){return true}};
+ const setPref=v=>{try{localStorage.setItem('vyro_live',v?'1':'0')}catch(e){}};
+ const on=()=>{const n=N();try{return !!(n&&n.on())}catch(e){return false}};
+ const bat=()=>{const n=N();try{return !n||!!n.battery()}catch(e){return true}};
+ window.__vyroBg=on;
+ const go=()=>{const n=N();if(!n||typeof me==='undefined'||!me||!pref()||on())return;try{n.start()}catch(e){}};
+ const askOnce=()=>{
+  const n=N();if(!n||bat())return;
+  let done=false;try{done=localStorage.getItem('vyro_bat_ask')==='1'}catch(e){}
+  if(done)return;
+  try{localStorage.setItem('vyro_bat_ask','1')}catch(e){}
+  try{toast('Autorise VYRO à rester actif en arrière-plan')}catch(e){}
+  setTimeout(()=>{try{n.askBattery()}catch(e){}},1800);
+ };
+ let t0=setInterval(()=>{
+  if(!N()){clearInterval(t0);return}
+  if(typeof me!=='undefined'&&me){clearInterval(t0);go();setTimeout(askOnce,6000);if(typeof pingNow==='function')setTimeout(()=>pingNow(true),2500)}
+ },1500);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)go()});
+ function openLive(){
+  const n=N();if(!n)return;
+  const draw=()=>{
+   const o=on(),b=bat();
+   return `<div class="flu">
+    <p class="xpmu">Comme WhatsApp : VYRO reste connecté quand tu quittes l’appli. Tes messages arrivent tout de suite et tes contacts te voient « en ligne ». Une petite notification discrète « VYRO est connecté » reste affichée.</p>
+    <p class="xpmu" id="lvSt"><b>${o?'✅ Connexion en arrière-plan active':'⏸ Connexion en arrière-plan arrêtée'}</b><br>${b?'✅ Batterie : sans limite pour VYRO':'⚠️ Batterie : le téléphone peut encore arrêter VYRO'}</p>
+    <button type="button" class="xpcta" id="lvTg">${o?'Désactiver':'Activer'} la connexion en arrière-plan</button>
+    ${b?'':'<button type="button" class="btn-o" id="lvBat" style="width:100%;margin-top:8px">Autoriser sans limite de batterie</button>'}
+    <button type="button" class="btn-o" id="lvAuto" style="width:100%;margin-top:8px">Démarrage automatique (réglage du téléphone)</button>
+    <p class="xpmu" style="margin-top:10px">Sur Tecno, Infinix, Xiaomi, Oppo… ouvre « Démarrage automatique » et autorise VYRO. Dans la liste des applications récentes, ne ferme pas VYRO en la balayant.</p></div>`;
+  };
+  const sh=openSheet('Arrière-plan',draw());
+  const redo=()=>setTimeout(()=>{try{const f=sh.querySelector('.flu');if(f)f.outerHTML=draw()}catch(e){}},700);
+  sh.onclick=e=>{
+   if(e.target.closest('#lvTg')){if(on()){setPref(false);try{n.stop()}catch(x){}}else{setPref(true);try{n.start()}catch(x){}}redo();return}
+   if(e.target.closest('#lvBat')){try{n.askBattery()}catch(x){}return}
+   if(e.target.closest('#lvAuto')){try{n.auto()}catch(x){}}
+  };
+ }
+ const addRow=()=>{
+  try{
+   if(!N())return;
+   const anchor=document.getElementById('rowFlu')||document.getElementById('rowFx')||document.getElementById('rowBn');
+   if(anchor&&!document.getElementById('rowLive')){
+    anchor.insertAdjacentHTML('afterend',`<div class="row" id="rowLive"><span class="ri">${I('bell')}</span><div class="rt"><b>Arrière-plan</b><small>Messages instantanés et présence « en ligne »</small></div><span class="ico mut">${I('chev')}</span></div>`);
+    document.getElementById('rowLive').onclick=openLive;
+   }
+  }catch(e){}
+ };
+ if(N()){setInterval(addRow,1500)}
+})();
+
 /* ===== v140 : temps réel Cloudflare (Durable Object) avec repli automatique sur Supabase Realtime ===== */
 (()=>{
  const _sub=subscribe,_ic=initCalls;
@@ -13285,7 +13340,7 @@ html.lite .fxprev::before,html.lite .fxprev::after{animation:none!important}
     try{if(window.__subId&&window.__typSub)window.__typSub(window.__subId)}catch(e){}
     stopPing();pingT=setInterval(()=>{
      if(!me||(ws&&ws._uid!==me.id)){try{ws&&ws.close()}catch(e){}return}
-     if(!document.hidden)ping();
+     if(!document.hidden||(window.__vyroBg&&window.__vyroBg()))ping();
     },50000);
     return;
    }
