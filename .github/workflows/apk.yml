@@ -359,6 +359,84 @@ jobs:
               }
           }
           JAVA4
+          cat > $D/VyroLiveService.java <<'JAVA5'
+          package app.vyro.chat;
+
+          import android.app.Notification;
+          import android.app.NotificationChannel;
+          import android.app.NotificationManager;
+          import android.app.Service;
+          import android.content.Context;
+          import android.content.Intent;
+          import android.os.Build;
+          import android.os.IBinder;
+          import android.os.PowerManager;
+
+          /** Garde VYRO connecté en arrière-plan (messages instantanés + présence « en ligne »), comme WhatsApp. */
+          public class VyroLiveService extends Service {
+              public static final int ID = 7741;
+              static final String CH = "vyro_live";
+              public static volatile boolean running = false;
+              private PowerManager.WakeLock wl;
+
+              static Notification build(Context c) {
+                  NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+                  if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CH) == null) {
+                      NotificationChannel ch = new NotificationChannel(CH, "VYRO connecté", NotificationManager.IMPORTANCE_MIN);
+                      ch.setShowBadge(false);
+                      nm.createNotificationChannel(ch);
+                  }
+                  Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, CH) : new Notification.Builder(c);
+                  b.setSmallIcon(VyroDlService.icon(c))
+                   .setContentTitle("VYRO est connecté")
+                   .setContentText("Messages instantanés et présence actifs")
+                   .setOngoing(true)
+                   .setOnlyAlertOnce(true)
+                   .setContentIntent(VyroDlService.open(c));
+                  if (Build.VERSION.SDK_INT < 26) b.setPriority(Notification.PRIORITY_MIN);
+                  return b.build();
+              }
+
+              @Override
+              public IBinder onBind(Intent i) { return null; }
+
+              @Override
+              public int onStartCommand(Intent i, int flags, int startId) {
+                  Notification n = build(this);
+                  try {
+                      if (Build.VERSION.SDK_INT >= 34) startForeground(ID, n, 0x40000000);
+                      else startForeground(ID, n);
+                  } catch (Throwable e) {
+                      stopSelf();
+                      return START_NOT_STICKY;
+                  }
+                  running = true;
+                  try {
+                      if (wl == null) {
+                          PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+                          wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "vyro:live");
+                          wl.setReferenceCounted(false);
+                      }
+                      if (!wl.isHeld()) wl.acquire(12L * 60L * 60L * 1000L);
+                  } catch (Throwable e) { /* pas grave */ }
+                  return START_NOT_STICKY;
+              }
+
+              /** Appli fermée depuis la liste des applications récentes : le site n'existe plus, on retire la notification. */
+              @Override
+              public void onTaskRemoved(Intent rootIntent) {
+                  stopSelf();
+                  super.onTaskRemoved(rootIntent);
+              }
+
+              @Override
+              public void onDestroy() {
+                  running = false;
+                  try { if (wl != null && wl.isHeld()) wl.release(); } catch (Throwable e) { /* pas grave */ }
+                  super.onDestroy();
+              }
+          }
+          JAVA5
           cat > $D/MainActivity.java <<'JAVA3'
           package app.vyro.chat;
 
@@ -403,7 +481,81 @@ jobs:
                           @JavascriptInterface public void stop() { dlStop(); }
                       }, "VyroDL");
                   } catch (Throwable e) { /* pas grave */ }
+                  try {
+                      getBridge().getWebView().addJavascriptInterface(new Object() {
+                          @JavascriptInterface public void start() { liveStart(); }
+                          @JavascriptInterface public void stop() { liveStop(); }
+                          @JavascriptInterface public boolean on() { return VyroLiveService.running; }
+                          @JavascriptInterface public boolean battery() { return batteryOk(); }
+                          @JavascriptInterface public void askBattery() { askBat(); }
+                          @JavascriptInterface public void auto() { openAuto(); }
+                      }, "VyroLive");
+                  } catch (Throwable e) { /* pas grave */ }
+                  try {
+                      /* le moteur de la page garde sa priorité même quand l'appli est réduite */
+                      if (Build.VERSION.SDK_INT >= 26) getBridge().getWebView().setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
+                  } catch (Throwable e) { /* pas grave */ }
                   offlineCache();
+              }
+
+              /** Connexion gardée en arrière-plan : service au premier plan + notification discrète. */
+              private void liveStart() {
+                  try {
+                      Intent i = new Intent(this, VyroLiveService.class);
+                      if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
+                  } catch (Throwable e) { /* pas grave */ }
+              }
+
+              private void liveStop() {
+                  try { stopService(new Intent(this, VyroLiveService.class)); } catch (Throwable e) { /* pas grave */ }
+              }
+
+              private boolean batteryOk() {
+                  try {
+                      if (Build.VERSION.SDK_INT < 23) return true;
+                      android.os.PowerManager pm = (android.os.PowerManager) getSystemService(Context.POWER_SERVICE);
+                      return pm.isIgnoringBatteryOptimizations(getPackageName());
+                  } catch (Throwable e) { return false; }
+              }
+
+              /** Fenêtre Android « Autoriser VYRO à fonctionner sans restriction de batterie ». */
+              private void askBat() {
+                  runOnUiThread(new Runnable() { public void run() {
+                      try {
+                          Intent i = new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+                          i.setData(android.net.Uri.parse("package:" + getPackageName()));
+                          startActivity(i);
+                      } catch (Throwable e) {
+                          try { startActivity(new Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); } catch (Throwable e2) { /* pas grave */ }
+                      }
+                  } });
+              }
+
+              /** Page « démarrage automatique » du fabricant (Tecno, Infinix, Xiaomi, Huawei, Oppo, Vivo, Samsung), sinon les infos de l'appli. */
+              private void openAuto() {
+                  runOnUiThread(new Runnable() { public void run() {
+                      String[][] l = {
+                          {"com.transsion.phonemaster", "com.cyin.himgr.autostart.AutoStartActivity"},
+                          {"com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"},
+                          {"com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"},
+                          {"com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"},
+                          {"com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"},
+                          {"com.samsung.android.lool", "com.samsung.android.sm.ui.battery.BatteryActivity"}
+                      };
+                      for (String[] c : l) {
+                          try {
+                              Intent i = new Intent();
+                              i.setComponent(new android.content.ComponentName(c[0], c[1]));
+                              startActivity(i);
+                              return;
+                          } catch (Throwable e) { /* on essaie le suivant */ }
+                      }
+                      try {
+                          Intent i = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                          i.setData(android.net.Uri.parse("package:" + getPackageName()));
+                          startActivity(i);
+                      } catch (Throwable e) { /* pas grave */ }
+                  } });
               }
 
               /** Téléchargements : notification de progression + service au premier plan (l'appli reste active en arrière-plan). */
@@ -496,8 +648,19 @@ jobs:
               public void onPause() {
                   visible = false;
                   super.onPause();
-                  if (VyroDlService.running) {
-                      /* un téléchargement est en cours : on empêche le WebView de se mettre en pause */
+                  if (VyroDlService.running || VyroLiveService.running) {
+                      /* un téléchargement ou la connexion en arrière-plan est active : on empêche le WebView de se mettre en pause */
+                      try {
+                          getBridge().getWebView().resumeTimers();
+                          getBridge().getWebView().onResume();
+                      } catch (Throwable e) { /* pas grave */ }
+                  }
+              }
+
+              @Override
+              public void onStop() {
+                  super.onStop();
+                  if (VyroLiveService.running) {
                       try {
                           getBridge().getWebView().resumeTimers();
                           getBridge().getWebView().onResume();
@@ -600,11 +763,14 @@ jobs:
                   </service>
                   <receiver android:name="app.vyro.chat.VyroReceiver" android:exported="false" />
                   <service android:name="app.vyro.chat.VyroDlService" android:exported="false" android:foregroundServiceType="dataSync" />
+                  <service android:name="app.vyro.chat.VyroLiveService" android:exported="false" android:foregroundServiceType="specialUse">
+                      <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="messagerie instantanee et presence en ligne" />
+                  </service>
               '''
           s = s.replace('</application>', comp + '</application>', 1)
           flt = '<intent-filter><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><category android:name="android.intent.category.BROWSABLE" /><data android:scheme="https" android:host="abeew-ux.github.io" android:pathPrefix="/Vyro-/" /></intent-filter>'
           s = s.replace('</activity>', flt + '</activity>', 1)
-          perms = ['INTERNET', 'POST_NOTIFICATIONS', 'USE_FULL_SCREEN_INTENT', 'VIBRATE', 'WAKE_LOCK', 'CAMERA', 'RECORD_AUDIO', 'MODIFY_AUDIO_SETTINGS', 'ACCESS_NETWORK_STATE', 'FOREGROUND_SERVICE', 'FOREGROUND_SERVICE_DATA_SYNC']
+          perms = ['INTERNET', 'POST_NOTIFICATIONS', 'USE_FULL_SCREEN_INTENT', 'VIBRATE', 'WAKE_LOCK', 'CAMERA', 'RECORD_AUDIO', 'MODIFY_AUDIO_SETTINGS', 'ACCESS_NETWORK_STATE', 'FOREGROUND_SERVICE', 'FOREGROUND_SERVICE_DATA_SYNC', 'FOREGROUND_SERVICE_SPECIAL_USE', 'REQUEST_IGNORE_BATTERY_OPTIMIZATIONS']
           add = ''.join('    <uses-permission android:name="android.permission.%s" />\n' % x for x in perms if 'android.permission.%s"' % x not in s)
           s = s.replace('</manifest>', add + '</manifest>', 1)
           open(p, 'w').write(s)
