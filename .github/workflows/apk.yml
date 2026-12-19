@@ -489,6 +489,8 @@ jobs:
                           @JavascriptInterface public boolean battery() { return batteryOk(); }
                           @JavascriptInterface public void askBattery() { askBat(); }
                           @JavascriptInterface public void auto() { openAuto(); }
+                          @JavascriptInterface public boolean notif() { return notifOk(); }
+                          @JavascriptInterface public void openNotif() { openNot(); }
                       }, "VyroLive");
                   } catch (Throwable e) { /* pas grave */ }
                   try {
@@ -508,6 +510,36 @@ jobs:
 
               private void liveStop() {
                   try { stopService(new Intent(this, VyroLiveService.class)); } catch (Throwable e) { /* pas grave */ }
+              }
+
+              /** Vrai si les notifications de VYRO sont autorisées dans Android (appli + canal des messages). */
+              private boolean notifOk() {
+                  try {
+                      NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                      if (Build.VERSION.SDK_INT >= 24 && !nm.areNotificationsEnabled()) return false;
+                      if (Build.VERSION.SDK_INT >= 26) {
+                          android.app.NotificationChannel ch = nm.getNotificationChannel("vyro_msg_v1");
+                          if (ch != null && ch.getImportance() == NotificationManager.IMPORTANCE_NONE) return false;
+                      }
+                      return true;
+                  } catch (Throwable e) { return true; }
+              }
+
+              /** Réglages « Notifications » de VYRO dans Android. */
+              private void openNot() {
+                  runOnUiThread(new Runnable() { public void run() {
+                      try {
+                          Intent i = new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+                          i.putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName());
+                          startActivity(i);
+                      } catch (Throwable e) {
+                          try {
+                              Intent i = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                              i.setData(android.net.Uri.parse("package:" + getPackageName()));
+                              startActivity(i);
+                          } catch (Throwable e2) { /* pas grave */ }
+                      }
+                  } });
               }
 
               private boolean batteryOk() {
