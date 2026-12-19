@@ -1407,7 +1407,7 @@ i.lk .ic{width:13px;height:13px}
   </div>
   <div class="card" style="margin-top:14px">
    <div class="row" data-go="logout"><span class="ri" data-i="back"></span><div class="rt"><b>Se déconnecter</b></div></div>
-   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 149</p>
+   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 151</p>
   </div>
  </div>
 </section>
@@ -2370,7 +2370,7 @@ function openMsgMenu(id){
   if(rx){const b=rx.closest('.b'),m=cur.msgs.find(x=>String(x.id)===b.dataset.id);if(m)react(m,rx.dataset.rx);return}
   const q=e.target.closest('[data-q]');
   if(q){const t=tm.querySelector(`.b[data-id="${q.dataset.q}"]`);if(t){t.scrollIntoView({block:'center',behavior:'smooth'});t.classList.add('flash');setTimeout(()=>t.classList.remove('flash'),1200)}return}
-  const vl=e.target.closest('.vl');if(vl){e.preventDefault();if(vl.dataset.gq){if(typeof window.__gqOpen==='function')window.__gqOpen();return}if(vl.dataset.s){if(typeof window.__joinByLink==='function')window.__joinByLink(vl.dataset.s,vl.dataset.c||'');return}openSharedVideo(vl.dataset.v);return}
+  const vl=e.target.closest('.vl');if(vl){e.preventDefault();if(vl.dataset.du){if(typeof window.__duOpen==='function')window.__duOpen();return}if(vl.dataset.gq){if(typeof window.__gqOpen==='function')window.__gqOpen();return}if(vl.dataset.s){if(typeof window.__joinByLink==='function')window.__joinByLink(vl.dataset.s,vl.dataset.c||'');return}openSharedVideo(vl.dataset.v);return}
   const im=e.target.closest('.cimg');if(im){openMedia(im.dataset.full);return}
   const b=e.target.closest('.b[data-id]');if(!b||e.target.closest('video,audio,.spd'))return;
   const now=Date.now();
@@ -2926,6 +2926,7 @@ function go(w){
  else if(w==='blocked')sheetBlocked();
  else if(w==='install')installApp();
  else if(w==='notifperm')askNotifPerm();
+ else if(w==='ntfix'){try{VyroLive.openNotif()}catch(e){}}
  else if(w==='cam')openCam();
  else if(w==='appearance')sheetTheme();
  else if(w==='lang')sheetLang();
@@ -4429,6 +4430,7 @@ function lkBody(b){
  for(const x of all){if(x.i<i)continue;out+=esc(s.slice(i,x.i))+x.h;i=x.i+x.l}
  out+=esc(s.slice(i));
  if(/^🧠\s.*Quiz/.test(s))out+='<br><a class="vl vls" data-gq="1" href="#">🧠 Jouer au quiz</a>';
+ if(/^⚔️\s.*Défi quiz/.test(s))out+='<br><a class="vl vls" data-du="1" href="#">⚔️ Ouvrir le défi</a>';
  return out;
 }
 async function openSharedVideo(id){
@@ -4663,6 +4665,12 @@ function notifyMsg(c,m){
  else sysNotify(c.name,t,'msg-'+c.id,{cid:c.id});
 }
 function permRow(){
+ if(typeof ntNative==='function'&&ntNative()){
+  const on=VyroLive.notif();
+  const right=on?`<span class="okc">${I('check')}</span>`:'<button type="button" class="btn-o sm" data-go="ntfix">Corriger</button>';
+  const sub=on?'Activées : tu reçois les messages même quand VYRO est fermée.':'Désactivées dans Android : tu ne reçois rien quand VYRO est fermée.';
+  return `<div class="card" style="margin-bottom:12px">${row('bell','Notifications sur cet appareil',sub,right)}</div>`;
+ }
  const ok='Notification' in window,p=ok?Notification.permission:'denied';
  const right=!ok?'<small class="muted">Non pris en charge</small>':p==='granted'?`<span class="okc">${I('check')}</span>`:p==='denied'?'<small class="muted">Bloquées</small>':'<button type="button" class="btn-o sm" data-go="notifperm">Activer</button>';
  const sub=!ok?'Ce navigateur ne gère pas les notifications.':p==='granted'?'Activées sur cet appareil (quand VYRO est ouverte ou installée).':p==='denied'?'Autorise-les dans les réglages du navigateur.':'Reçois une alerte pour les messages et les appels.';
@@ -7143,8 +7151,33 @@ async function apkCheck(){
  apkUI();
 }
 document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('#rowApk'))apkGo()});
+/* ---------- santé des notifications (appli Android) ---------- */
+function ntNative(){try{return !!(window.VyroLive&&typeof VyroLive.notif==='function')}catch(e){return false}}
+let ntBar=null;
+function ntHide(k){try{localStorage.setItem('vyro_nt_'+k,String(Date.now()))}catch(e){}}
+function ntSnoozed(k){try{const t=+localStorage.getItem('vyro_nt_'+k)||0;return Date.now()-t<12*36e5}catch(e){return false}}
+function ntUI(){
+ let k='',tt='',st='',fn=null;
+ try{
+  if(ntNative()){
+   if(!VyroLive.notif()&&!ntSnoozed('n')){k='n';tt='Notifications désactivées';st='Tu ne reçois pas les messages quand VYRO est fermée';fn=()=>VyroLive.openNotif()}
+   else if(typeof VyroLive.battery==='function'&&!VyroLive.battery()&&!ntSnoozed('b')){k='b';tt='Autorise VYRO en arrière-plan';st='Sinon ton téléphone peut bloquer les messages';fn=()=>VyroLive.askBattery()}
+  }
+ }catch(e){}
+ const L=$('#chatList');
+ if(!k||!L||!L.parentNode||!me){if(ntBar){ntBar.remove();ntBar=null}return}
+ if(ntBar&&ntBar.dataset.k===k)return;
+ if(ntBar){ntBar.remove();ntBar=null}
+ ntBar=document.createElement('div');ntBar.className='apkbar';ntBar.dataset.k=k;ntBar.style.background='linear-gradient(120deg,#ea580c,#f59e0b)';
+ ntBar.innerHTML=`<span class="ab-i">${I('bell')}</span><div class="ab-t"><b>${tt}</b><small>${st}</small></div><button type="button" class="ab-go" style="color:#c2410c">Corriger</button><button type="button" class="ab-x" aria-label="Fermer">✕</button>`;
+ L.parentNode.insertBefore(ntBar,L);
+ ntBar.querySelector('.ab-go').onclick=()=>{try{fn()}catch(e){}};
+ ntBar.querySelector('.ab-x').onclick=()=>{ntHide(k);ntBar.remove();ntBar=null};
+}
+setTimeout(ntUI,3000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){setTimeout(()=>{ntUI();try{if(typeof renderNotifs==='function'&&$('#notifBody'))renderNotifs()}catch(e){}},600)}});
 setTimeout(apkCheck,2500);
-setInterval(()=>{if(document.visibilityState==='visible')apkUI()},20000);
+setInterval(()=>{if(document.visibilityState==='visible'){apkUI();ntUI()}},20000);
 
 /* =====================================================================
    BeeCoins visibles dans l'onglet Compte (profil)
@@ -10596,19 +10629,23 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
 
  /* --- quiz de groupe (salon Otaku Niger) --- */
  var GQ={sid:null,st:null,at:0,key:'',busy:0,pick:null,timer:null,tick:null,act:null,lastPoll:0};
+ var DU={to:null,name:'',sid:null,st:null,at:0,timer:null,tick:null,key:'',pick:null,busy:0,lastPoll:0};
  const QLV=[['facile','🟢','Facile','20 s par question · 100 pts'],['normal','🟡','Normal','15 s par question · 150 pts'],['difficile','🟠','Difficile','15 s par question · 200 pts'],['pro','🔴','Pro','10 s par question · 300 pts']];
  const gqName=l=>(QLV.find(x=>x[0]===l)||[0,'',l])[2];
  const tq=document.createElement('button');tq.type='button';tq.className='ib';tq.id='tQuiz';tq.hidden=true;tq.setAttribute('aria-label','Quiz');tq.textContent='🧠';
  $('#tMenu').before(tq);
+ const tdu=document.createElement('button');tdu.type='button';tdu.className='ib';tdu.id='tDuel';tdu.hidden=true;tdu.setAttribute('aria-label','Défier un ami');tdu.textContent='⚔️';tq.before(tdu);
  const gqBan=document.createElement('button');gqBan.type='button';gqBan.id='gqBan';gqBan.hidden=true;
  $('#tMsgs').before(gqBan);
+ const duBan=document.createElement('button');duBan.type='button';duBan.id='duBan';duBan.hidden=true;gqBan.before(duBan);
  function gqGen(){return !!(W.room&&(W.room.category==='general'||W.room.category==='anime'))}
- function gqUi(){tq.hidden=!gqGen();if(!gqGen()){gqBan.hidden=true;gqStopWatch();return}gqWatch()}
- function gqStopWatch(){if(GQ.act){clearInterval(GQ.act);GQ.act=null}}
+ function gqUi(){tq.hidden=!gqGen();tdu.hidden=!gqGen();if(!gqGen()){gqBan.hidden=true;duBan.hidden=true;gqStopWatch();return}gqWatch()}
+ function gqStopWatch(){if(GQ.act){clearInterval(GQ.act);GQ.act=null}duBan.hidden=true}
  function gqWatch(){
   if(GQ.act)return;
   const chk=async()=>{
    if(!gqGen()||curScreen!=='thread'||document.hidden){if(!gqGen())gqStopWatch();return}
+   duChk();
    try{
     const r=await TO(sb.rpc('vyro_quiz_active',{p_cid:W.room.id}),6000);
     const a=r&&r.data;
@@ -10633,25 +10670,27 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
  }
  async function gqPicker(msg,anime){
   gqStop();
-  const ttl='🧠 Quiz · '+esc(W.room?W.room.name:'Groupe');
+  const ttl=DU.to?'⚔️ Défi · '+esc(DU.name):'🧠 Quiz · '+esc(W.room?W.room.name:'Groupe');
   if(anime===undefined){
    const L=await gqAnimes();
    if(L.length){
-    const s=openSheet(ttl,`<p class="gqm">${msg||'Choisis un anime : le quiz sera sur cet anime. 10 questions, de Facile à Pro.'}</p>
-     <div class="gqan"><button type="button" data-a="" class="gqmix"><span>🎲</span><b>Mix général</b><small>Tous les animes</small></button>${L.map(a=>`<button type="button" data-a="${esc(a.k)}"><span>${esc(a.e||'🎌')}</span><b>${esc(a.n)}</b></button>`).join('')}</div><button type="button" class="gqwk" id="gqWk">${GQFL} Classement de la semaine &amp; badges</button>`);
+    const s=openSheet(ttl,`${DU.to?'<button type="button" class="gqback" id="duBk0">← Changer d’adversaire</button>':''}<p class="gqm">${msg||(DU.to?'Choisis l’anime du défi contre <b>'+esc(DU.name)+'</b> : 7 questions en direct, le plus rapide gagne plus de points.':'Choisis un anime : le quiz sera sur cet anime. 10 questions, de Facile à Pro.')}</p>
+     <div class="gqan"><button type="button" data-a="" class="gqmix"><span>🎲</span><b>Mix général</b><small>Tous les animes</small></button>${L.map(a=>`<button type="button" data-a="${esc(a.k)}"><span>${esc(a.e||'🎌')}</span><b>${esc(a.n)}</b></button>`).join('')}</div>${DU.to?'':'<button type="button" class="gqwk" id="duGo">⚔️ Défier un ami</button>'}${DU.to?'':'<button type="button" class="gqwk" id="gqWk">'+GQFL+' Classement de la semaine &amp; badges</button>'}`);
     {const wk=s.querySelector('#gqWk');if(wk)wk.onclick=()=>gqWeek(()=>gqPicker())}
     s.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>gqPicker(msg,b.dataset.a||null));
+    {const dg=s.querySelector('#duGo');if(dg)dg.onclick=()=>duFriend()}{const b0=s.querySelector('#duBk0');if(b0)b0.onclick=()=>duFriend()}
     return;
    }
    anime=null;
   }
   const AN=anime&&(GQA.list||[]).find(x=>x.k===anime);
   const cnt=l=>AN&&AN.c?(AN.c[l]||0):99;
-  const head=AN?`<button type="button" class="gqback" id="gqBk">← Changer d’anime</button><p class="gqm"><b>${esc(AN.e||'🎌')} ${esc(AN.n)}</b> · choisis la difficulté</p>`:`<p class="gqm">${msg||'10 questions sur les animes, pour tout le groupe. Plus tu réponds vite, plus tu gagnes de points !'}</p>`+((GQA.list||[]).length?'<button type="button" class="gqback" id="gqBk">← Changer d’anime</button>':'');
-  const s=openSheet(ttl,head+`<div class="gqlv">${QLV.map(l=>`<button type="button" data-l="${l[0]}"${cnt(l[0])<3?' disabled':''}><span>${l[1]}</span><b>${l[2]}</b><small>${l[3]}${AN?' · '+cnt(l[0])+' questions':''}</small></button>`).join('')}</div><button type="button" class="gqwk" id="gqWk">${GQFL} Classement de la semaine &amp; badges</button>`);
+  const head=AN?`<button type="button" class="gqback" id="gqBk">← Changer d’anime</button><p class="gqm"><b>${esc(AN.e||'🎌')} ${esc(AN.n)}</b> · choisis la difficulté</p>`:`<p class="gqm">${msg||(DU.to?'Mix général : 7 questions en direct, choisis la difficulté.':'10 questions sur les animes, pour tout le groupe. Plus tu réponds vite, plus tu gagnes de points !')}</p>`+((GQA.list||[]).length?'<button type="button" class="gqback" id="gqBk">← Changer d’anime</button>':'');
+  const s=openSheet(ttl,head+`<div class="gqlv">${QLV.map(l=>`<button type="button" data-l="${l[0]}"${cnt(l[0])<3?' disabled':''}><span>${l[1]}</span><b>${l[2]}</b><small>${l[3]}${AN?' · '+cnt(l[0])+' questions':''}</small></button>`).join('')}</div>${DU.to?'':'<button type="button" class="gqwk" id="gqWk">'+GQFL+' Classement de la semaine &amp; badges</button>'}`);
   {const wk=s.querySelector('#gqWk');if(wk)wk.onclick=()=>gqWeek(()=>gqPicker())}
   {const bk=s.querySelector('#gqBk');if(bk)bk.onclick=()=>gqPicker(msg)}
   s.querySelectorAll('[data-l]').forEach(b=>b.onclick=async()=>{
+   if(DU.to){duCreate(b.dataset.l,anime,s,()=>s.querySelectorAll('button').forEach(x=>{if(!(x.dataset.l&&cnt(x.dataset.l)<3))x.disabled=false}));return}
    if(GQ.busy)return;GQ.busy=1;s.querySelectorAll('button').forEach(x=>x.disabled=true);
    try{
     const args={p_cid:W.room.id,p_level:b.dataset.l};if(anime)args.p_anime=anime;
@@ -10667,12 +10706,12 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
   });
  }
  async function gqOpen(){
-  if(!gqGen())return;
+  if(!gqGen())return;DU.to=null;duStop();
   try{const r=await TO(sb.rpc('vyro_quiz_active',{p_cid:W.room.id}),6000);if(r&&r.data&&r.data.id&&r.data.ends_in>0){gqPlay(r.data.id);return}}catch(e){}
   gqPicker();
  }
  function gqPlay(sid){
-  gqStop();
+  gqStop();duStop();DU.to=null;
   const s=openSheet('🧠 Quiz · '+esc(W.room?W.room.name:'Groupe'),'<div id="gqB"><p class="gqm">Connexion au quiz…</p></div>');
   GQ.sid=sid;GQ.key='';GQ.st=null;GQ.pick=null;GQ.streak=null;
   gqWeekGet().then(d=>{if(d&&d.stats&&GQ.streak==null)GQ.streak=d.stats.streak||0}).catch(()=>{});
@@ -10713,7 +10752,7 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
    }else if(st.phase==='done'){
     const m=st.me||{};
     B.innerHTML=top+`<div class="gqc"><p class="gqbig">🏁 Quiz terminé</p><p class="gqm">Ton score : <b>${m.score||0} pts</b> · ${m.ok||0} / ${st.n} bonnes réponses</p></div><ol class="gqb">${gqBoard(st.board,10)||'<li><span>Personne n’a répondu</span></li>'}</ol><button type="button" class="cta" id="gqAgain">Rejouer</button><button type="button" class="gqwk" id="gqWk2">${GQFL} Classement de la semaine &amp; badges</button>`;
-    const ag=document.getElementById('gqAgain');if(ag)ag.onclick=()=>gqPicker();
+    const ag=document.getElementById('gqAgain');if(ag)ag.onclick=()=>{DU.to=null;gqPicker()};
     const w2=document.getElementById('gqWk2');if(w2)w2.onclick=()=>gqWeek(()=>gqPicker());
    }
   }
@@ -10791,6 +10830,176 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
    }
   }catch(e){GQ.pick=null;toast('Connexion trop lente · réessaie');gqRender()}
  }
+
+ /* --- défi entre amis : duel de quiz en direct dans un groupe --- */
+ const duEnd=p=>p==='done'||p==='declined'||p==='cancelled'||p==='expired'||p==='none';
+ const duErr=m=>/deja_defi/.test(m)?'Tu as déjà un défi en cours':/adversaire_occupe/.test(m)?'Cet ami est déjà dans un défi':/trop_vite/.test(m)?'Doucement 🙂 réessaie dans quelques secondes':/bloque/.test(m)?'Impossible de défier cette personne':/pas_de_questions/.test(m)?'Pas assez de questions pour ce niveau':/hors_groupe|non_membre/.test(m)?'Cette personne n’est plus dans le groupe':'Défi impossible pour le moment';
+ const duMS=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+ function duStop(){DU.sid=null;if(DU.timer){clearTimeout(DU.timer);DU.timer=null}if(DU.tick){clearInterval(DU.tick);DU.tick=null}}
+ async function duFriend(){
+  if(!gqGen()||!W.room)return;
+  gqStop();duStop();DU.to=null;
+  const s=openSheet('⚔️ Défier un ami · '+esc(W.room.name||'Groupe'),'<p class="gqm">Choisis qui tu veux défier. Les membres en ligne sont en haut : le défi se joue en direct.</p><input type="search" id="duQ" class="duq" placeholder="Rechercher un membre…" autocomplete="off"><div id="duL" class="dul"><p class="gqm">Chargement…</p></div>');
+  const L=s.querySelector('#duL'),qi=s.querySelector('#duQ');
+  let tm=null,seq=0;
+  const load=async()=>{
+   const my=++seq;let rows=null;
+   try{const r=await TO(sb.rpc('vyro_duel_members',{p_cid:W.room.id,p_q:qi.value.trim()||null}),8000);if(r&&Array.isArray(r.data))rows=r.data}catch(e){}
+   if(my!==seq||!L.isConnected)return;
+   if(!rows){L.innerHTML='<p class="gqm">Impossible de charger la liste · vérifie ta connexion.</p>';return}
+   L.innerHTML=rows.length?rows.map(u=>`<button type="button" class="dum" data-u="${esc(u.uid)}" data-n="${esc(u.name)}">${gqAv(u,38)}<span>${esc(u.name)}</span>${u.on?'<small class="duon">● en ligne</small>':''}</button>`).join(''):'<p class="gqm">Aucun membre trouvé.</p>';
+  };
+  qi.oninput=()=>{clearTimeout(tm);tm=setTimeout(load,260)};
+  L.onclick=e=>{const b=e.target.closest('.dum');if(!b)return;DU.to=b.dataset.u;DU.name=b.dataset.n;gqPicker()};
+  load();
+ }
+ async function duCreate(level,anime,s,en){
+  if(DU.busy)return;DU.busy=1;
+  s.querySelectorAll('button').forEach(x=>x.disabled=true);
+  try{
+   const args={p_cid:W.room.id,p_to:DU.to,p_level:level};if(anime)args.p_anime=anime;
+   const {data,error}=await TO(sb.rpc('vyro_duel_create',args),10000);
+   if(error){
+    const m=String(error.message||'');
+    if(/deja_defi/.test(m)){
+     try{const r=await sb.rpc('vyro_duel_active',{p_cid:W.room.id});if(r.data&&r.data.id&&r.data.role!=='spec'){DU.busy=0;DU.to=null;duPlay(r.data.id);return}}catch(e2){}
+    }
+    toast(duErr(m));
+   }else if(data){DU.busy=0;DU.to=null;duPlay(data);return}
+  }catch(e){toast('Connexion trop lente · réessaie')}
+  DU.busy=0;if(en)en();
+ }
+ function duPlay(id){
+  gqStop();duStop();DU.to=null;
+  const s=openSheet('⚔️ Défi quiz · '+esc(W.room?W.room.name:'Groupe'),'<div id="duB"><p class="gqm">Connexion au défi…</p></div>');
+  DU.sid=id;DU.key='';DU.st=null;DU.pick=null;
+  s.classList.add('gqs');
+  sheetHook=()=>{duStop();s.classList.remove('gqs')};
+  duPoll();
+  DU.tick=setInterval(duRender,250);
+ }
+ async function duPoll(){
+  const sid=DU.sid;if(!sid)return;
+  if(DU.timer){clearTimeout(DU.timer);DU.timer=null}
+  let st=null;
+  try{const r=await TO(sb.rpc('vyro_duel_state',{p_id:sid}),6000);if(r&&r.data)st=r.data}catch(e){}
+  if(DU.sid!==sid)return;
+  if(st&&st.phase==='none'){duStop();toast('Ce défi n’existe plus');closeSheet();return}
+  if(st){DU.st=st;DU.at=performance.now()}
+  duRender();
+  const ph=DU.st&&DU.st.phase;
+  if(ph&&duEnd(ph)){if(DU.tick){clearInterval(DU.tick);DU.tick=null}return}
+  DU.timer=setTimeout(duPoll,ph==='q'?700:900);
+ }
+ const duRem=()=>{const st=DU.st;return st?Math.max(0,(+st.left||0)-(performance.now()-DU.at)/1000):0};
+ const duSide=(u,k)=>`<div class="dup${u.uid===me.id?' me':''}">${gqAv(u,46)}<b>${esc(u.name)}</b><em id="duS${k}">${u.score}</em></div>`;
+ function duRender(){
+  const B=document.getElementById('duB');if(!B||!DU.sid||!DU.st)return;
+  const st=DU.st,ph=st.phase,key=ph+':'+st.idx+':'+st.role;
+  const rem=duRem(),spec=st.role==='spec';
+  if(rem<=0&&!duEnd(ph)&&performance.now()-DU.lastPoll>600){DU.lastPoll=performance.now();duPoll()}
+  const oppN=st.role==='a'?st.b.name:st.a.name;
+  const info=esc((st.anime||'Mix général')+' · '+gqName(st.level)+' · '+st.n+' questions');
+  if(key!==DU.key){
+   DU.key=key;DU.pick=(st.mine&&st.mine.choice!=null)?st.mine.choice:null;
+   const head=`<div class="duvs">${duSide(st.a,'a')}<span class="duv">VS</span>${duSide(st.b,'b')}</div>`;
+   let body='';
+   if(ph==='pending'){
+    body=st.role==='b'
+     ?`<div class="gqc"><p class="gqbig">⚔️ ${esc(st.a.name)} te défie !</p><p class="gqm">${info}</p></div><button type="button" class="cta" id="duOk">Accepter le défi</button><button type="button" class="gqwk" id="duNo">Refuser</button>`
+     :`<div class="gqc"><p class="gqbig">⏳ En attente…</p><p class="gqm">${info}<br>Le défi expire dans <b id="duT">…</b></p></div>${st.role==='a'?'<button type="button" class="gqwk" id="duCx">Annuler le défi</button>':''}`;
+   }else if(ph==='lobby'){
+    body=`<div class="gqc"><p class="gqbig">Début dans <b id="duT">${Math.ceil(rem)}</b> s</p><p class="gqm">${info}<br>${spec?'Tu regardes le duel 👀':'Réponds vite : plus tu es rapide, plus tu gagnes de points !'}</p></div>`;
+   }else if(ph==='q'||ph==='reveal'){
+    body=`<div class="gqprog">Question ${st.idx+1} / ${st.n}${spec?' · 👀 spectateur':''}</div><div class="gqbar"><i id="duI"></i></div><h4 class="gqq">${esc(st.q.t)}</h4><div class="gqo">${st.q.o.map((o,i)=>`<button type="button" data-c="${i}"${spec?' disabled':''}>${esc(o)}</button>`).join('')}</div><p class="gqr" id="duR"></p><p class="duo" id="duO"></p>`;
+   }else if(ph==='done'){
+    const w=st.winner,sa=st.a.score,sb2=st.b.score;
+    const title=spec?'🏁 Duel terminé':!w?'🤝 Égalité !':(w===me.id?'🏆 Victoire !':'😔 Défaite');
+    const r=st.res;
+    body=`<div class="gqc"><p class="gqbig">${title}</p><p class="gqm">${esc(st.a.name)} <b>${sa}</b> – <b>${sb2}</b> ${esc(st.b.name)}<br>${info}</p>${(!spec&&r)?`<p class="gqm">Tes duels : <b>${r.w}</b> victoire${r.w>1?'s':''} · ${r.l} défaite${r.l>1?'s':''} · ${r.d} égalité${r.d>1?'s':''}</p>`:''}</div>${(!spec&&W.room&&W.room.id===st.cid)?'<button type="button" class="cta" id="duRe">⚔️ Revanche</button>':''}<button type="button" class="gqwk" id="duCl">Fermer</button>`;
+   }else{
+    const t=ph==='declined'?(st.role==='b'?'Tu as refusé le défi.':esc(st.b.name)+' a refusé le défi.'):ph==='cancelled'?'Le défi a été annulé.':'Le défi a expiré : personne n’a répondu à temps.';
+    body=`<div class="gqc"><p class="gqbig">${ph==='expired'?'⌛':'🚫'}</p><p class="gqm">${t}</p></div><button type="button" class="gqwk" id="duCl">Fermer</button>`;
+   }
+   B.innerHTML=head+body;
+   B.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>duAns(+b.dataset.c));
+   const on=(id,f)=>{const e=B.querySelector('#'+id);if(e)e.onclick=f};
+   on('duOk',()=>duAccept());on('duNo',()=>duCancel());on('duCx',()=>duCancel());
+   on('duCl',()=>closeSheet());on('duRe',()=>duRematch(st));
+  }
+  /* éléments vivants */
+  const set=(id,t)=>{const e=document.getElementById(id);if(e&&e.textContent!==String(t))e.textContent=t};
+  set('duSa',st.a.score);set('duSb',st.b.score);
+  if(ph==='pending')set('duT',duMS(rem));
+  if(ph==='lobby')set('duT',Math.ceil(rem));
+  if(ph==='q'){
+   const I=document.getElementById('duI');if(I)I.style.width=Math.max(0,Math.min(100,rem/st.tsec*100))+'%';
+   const R=document.getElementById('duR');if(R){R.className='gqr';R.textContent=spec?'':DU.pick==null?Math.ceil(rem)+' s':'Réponse envoyée ✔️'}
+   const O=document.getElementById('duO');
+   if(O)O.textContent=spec?((st.ad?'✅ ':'⏳ ')+st.a.name+' · '+(st.bd?'✅ ':'⏳ ')+st.b.name):((st.role==='a'?st.bd:st.ad)?'✅ '+oppN+' a répondu':'⏳ '+oppN+' réfléchit…');
+   document.querySelectorAll('#duB .gqo [data-c]').forEach(b=>{b.classList.toggle('sel',DU.pick===+b.dataset.c);if(!spec)b.disabled=DU.pick!=null});
+  }
+  if(ph==='reveal'){
+   const I=document.getElementById('duI');if(I)I.style.width='0%';
+   const my=st.mine?st.mine.choice:DU.pick;
+   document.querySelectorAll('#duB .gqo [data-c]').forEach(b=>{const i=+b.dataset.c;b.disabled=true;b.classList.toggle('ok',i===st.cor);b.classList.toggle('ko',my===i&&i!==st.cor)});
+   const pk=st.picks||{},pa=pk.a,pb=pk.b;
+   const line=(p,n)=>n+' : '+(!p?'⏱ pas de réponse':p.c===st.cor?'✅ +'+p.p+' pts':'❌ raté');
+   const R=document.getElementById('duR'),O=document.getElementById('duO');
+   if(spec){if(R){R.className='gqr';R.textContent=line(pa,st.a.name)}if(O)O.textContent=line(pb,st.b.name)}
+   else{
+    const mp=st.role==='a'?pa:pb,op=st.role==='a'?pb:pa;
+    if(R){R.className='gqr '+(mp&&mp.c===st.cor?'good':'bad');R.textContent=!mp?'⏱ Pas de réponse':mp.c===st.cor?'✅ Bravo ! +'+mp.p+' pts':'❌ Raté'}
+    if(O)O.textContent=line(op,oppN);
+   }
+  }
+ }
+ async function duAns(c){
+  const st=DU.st;if(!st||st.phase!=='q'||DU.pick!=null||st.role==='spec')return;
+  DU.pick=c;duRender();
+  const sid=DU.sid,qi=st.idx;
+  try{
+   const {error}=await TO(sb.rpc('vyro_duel_answer',{p_id:sid,p_qi:qi,p_choice:c}),8000);
+   if(error){DU.pick=null;toast(/trop_tard/.test(error.message||'')?'Trop tard !':'Réponse non envoyée · réessaie');duRender()}
+  }catch(e){DU.pick=null;toast('Connexion trop lente · réessaie');duRender()}
+  if(DU.sid===sid)duPoll();
+ }
+ async function duAccept(){
+  const sid=DU.sid;
+  try{const {error}=await TO(sb.rpc('vyro_duel_accept',{p_id:sid}),8000);if(error)toast('Ce défi n’est plus disponible')}catch(e){toast('Connexion trop lente · réessaie')}
+  if(DU.sid===sid)duPoll();
+ }
+ async function duCancel(){
+  const sid=DU.sid;
+  try{await TO(sb.rpc('vyro_duel_cancel',{p_id:sid}),8000)}catch(e){toast('Connexion trop lente · réessaie')}
+  if(DU.sid===sid)duPoll();
+ }
+ async function duRematch(st){
+  const opp=st.role==='a'?st.b:st.a;
+  await gqAnimes();
+  const ak=((GQA.list||[]).find(x=>x.n===st.anime)||{}).k||null;
+  DU.to=opp.uid;DU.name=opp.name;
+  const s=openSheet('⚔️ Revanche · '+esc(opp.name),'<p class="gqm">Création du défi…</p>');
+  await duCreate(st.level,ak,s,()=>{DU.to=null;closeSheet()});
+ }
+ async function duChk(){
+  if(!gqGen()||!W.room)return;
+  try{
+   const r=await TO(sb.rpc('vyro_duel_active',{p_cid:W.room.id}),6000);const a=r&&r.data;
+   if(a&&a.id&&!(DU.sid===a.id&&$('#sh').classList.contains('on'))){
+    const opp=a.role==='a'?a.bn:a.an,an=a.anime||'Mix général';
+    duBan.textContent=a.status==='pending'?(a.role==='b'?'⚔️ '+a.an+' te défie · '+an+' — Accepter':'⚔️ Défi envoyé à '+a.bn+' — Voir'):(a.role==='spec'?'⚔️ '+a.an+' vs '+a.bn+' en direct — Regarder':'⚔️ Duel contre '+opp+' en cours — Rejoindre');
+    duBan.dataset.id=a.id;duBan.hidden=false;
+   }else duBan.hidden=true;
+  }catch(e){}
+ }
+ duBan.onclick=()=>{if(duBan.dataset.id)duPlay(duBan.dataset.id)};
+ tdu.onclick=()=>duFriend();
+ window.__duOpen=async()=>{
+  if(!gqGen()||!W.room)return;
+  try{const r=await TO(sb.rpc('vyro_duel_active',{p_cid:W.room.id}),6000);if(r&&r.data&&r.data.id){duPlay(r.data.id);return}}catch(e){}
+  toast('Ce défi n’est plus en cours');
+ };
 
  /* --- téléchargements (VYRO Plus 1 mois) : fichiers gardés dans l'appli --- */
  const DL={q:[],cur:null,ab:null,prog:{},spd:{},run:false,err:{}};
@@ -11718,6 +11927,21 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
  .gqa{position:relative;display:inline-grid;place-items:center;border-radius:50%;background:#7c3aed;color:#fff;font-style:normal;font-size:12px;overflow:hidden;flex:none}
  .gqa img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
  #sh.gqs{max-height:92vh;overflow-y:auto}
+ #tDuel{font-size:21px;line-height:1}
+ #duBan{display:block;width:calc(100% - 20px);margin:6px 10px 0;border:0;border-radius:12px;padding:10px 12px;font-weight:700;font-size:14px;color:#fff;background:linear-gradient(135deg,#f97316,#ef4444);text-align:center;flex:none}
+ #duBan[hidden]{display:none}
+ .duq{width:100%;box-sizing:border-box;border:1px solid var(--line);background:rgba(127,127,127,.08);color:var(--text);border-radius:12px;padding:11px 12px;font-size:15px;margin:2px 0 10px}
+ .dul{display:grid;gap:6px;max-height:52vh;overflow-y:auto}
+ .dum{display:flex;align-items:center;gap:10px;border:0;background:rgba(127,127,127,.08);color:var(--text);border-radius:12px;padding:8px 10px;text-align:left;font:inherit}
+ .dum span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+ .duon{color:#22c55e;font-size:12px;font-weight:700}
+ .duvs{display:flex;align-items:center;justify-content:center;gap:10px;margin:2px 0 12px}
+ .dup{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 6px;border-radius:14px;background:rgba(127,127,127,.08);min-width:0}
+ .dup.me{background:rgba(124,58,237,.18)}
+ .dup b{font-size:13px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .dup em{font-style:normal;font-size:20px;font-weight:800}
+ .duv{font-weight:800;color:#f97316;font-size:15px}
+ .duo{text-align:center;font-size:13px;color:var(--muted);margin:2px 0 8px;min-height:18px}
  #tWatch.live{animation:wpulse 1.6s infinite}
  @keyframes wpulse{50%{transform:scale(1.15)}}
  .wp{flex:none;max-height:50vh;overflow-y:auto;overscroll-behavior:contain}
