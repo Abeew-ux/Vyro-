@@ -1407,7 +1407,7 @@ i.lk .ic{width:13px;height:13px}
   </div>
   <div class="card" style="margin-top:14px">
    <div class="row" data-go="logout"><span class="ri" data-i="back"></span><div class="rt"><b>Se déconnecter</b></div></div>
-   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 154</p>
+   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 155</p>
   </div>
  </div>
 </section>
@@ -1435,7 +1435,7 @@ i.lk .ic{width:13px;height:13px}
 
 <div id="mv"></div>
 <div class="call" id="call" hidden><video id="cRemote" autoplay playsinline></video><video id="cLocal" autoplay playsinline muted></video><div class="cinfo"><div id="cAv"></div><b id="cName"></b><span id="cSt"></span></div><div id="cBar"></div></div>
-<div id="vr" hidden></div><div id="vrMini" hidden></div><div id="ng" hidden></div>
+<div id="vr" hidden></div><div id="vrMini" hidden></div><div id="ng" hidden></div><div id="gi" hidden></div>
 <div id="bd"></div>
 <div id="sh"></div>
 <div id="toast"></div>
@@ -2045,7 +2045,7 @@ function openFromUrl(){
 const AVC=new Map(),AVQ=new Set();
 const aurl=(uid,a)=>{if(String(a).startsWith('sb:'))return SB_URL+'/storage/v1/object/public/vyro-avatars/'+uid+'.jpg?v='+encodeURIComponent(String(a).slice(3));const v=String(a).slice(-10);return AVC.get(uid+'|'+v)||MEDIA_URL+'/avatar/'+uid+'?t='+encodeURIComponent(tok)+'&v='+encodeURIComponent(v)};
 const FRM={};
-const av=(c,size=58,fr)=>`<div class="av" style="width:${size}px;height:${size}px;font-size:${Math.round(size*.4)}px;background:linear-gradient(135deg,hsl(${c.h} 80% 62%),hsl(${(c.h+50)%360} 70% 30%))">${esc(c.type==='group'?'👥':(c.name||'?')[0].toUpperCase())}${(c.avatar&&c.uid&&MEDIA_URL)?`<img src="${aurl(c.uid,c.avatar)}" alt="" onerror="avErr(this)" loading="lazy">`:''}${typeof frameMk==='function'?frameMk(fr===undefined?(c.uid&&FRM[c.uid]):fr):''}</div>`;
+const av=(c,size=58,fr)=>`<div class="av" style="width:${size}px;height:${size}px;font-size:${Math.round(size*.4)}px;background:linear-gradient(135deg,hsl(${c.h} 80% 62%),hsl(${(c.h+50)%360} 70% 30%))">${esc(c.type==='group'?'👥':(c.name||'?')[0].toUpperCase())}${(c.type==='group'&&c.gimg&&/^https:/.test(c.gimg))?`<img src="${esc(c.gimg)}" alt="" onerror="this.remove()" loading="lazy">`:''}${(c.avatar&&c.uid&&MEDIA_URL)?`<img src="${aurl(c.uid,c.avatar)}" alt="" onerror="avErr(this)" loading="lazy">`:''}${typeof frameMk==='function'?frameMk(fr===undefined?(c.uid&&FRM[c.uid]):fr):''}</div>`;
 let purged=false;
 async function loadChats(){
  let data,error;
@@ -2059,8 +2059,8 @@ async function loadChats(){
   data=null;
  }else STALE=false;
  if(data)chats=(data||[]).map(c=>{const name=c.type==='group'?(c.name||'Groupe'):(c.peer_name||c.peer_username||'Utilisateur');
-  return {id:c.id,type:c.type==='group'?'group':'friend',name,uid:c.type==='group'?null:c.peer_id,avatar:c.type==='group'?null:c.peer_avatar,h:hue(c.peer_username||name),last:'Nouvelle conversation',at:c.last_message_at||c.created_at||new Date(0).toISOString(),unread:0,ttl:c.ttl_hours||0,kind:c.kind||null}});
- if(data)LDB.set('meta','chats',chats.map(c=>({id:c.id,type:c.type,name:c.name,uid:c.uid,avatar:c.avatar,h:c.h,last:c.last,at:c.at,ttl:c.ttl,kind:c.kind}))).catch(()=>{});
+  return {id:c.id,type:c.type==='group'?'group':'friend',name,uid:c.type==='group'?null:c.peer_id,avatar:c.type==='group'?null:c.peer_avatar,h:hue(c.peer_username||name),last:'Nouvelle conversation',at:c.last_message_at||c.created_at||new Date(0).toISOString(),unread:0,ttl:c.ttl_hours||0,kind:c.kind||null,custom:c.type==='group'&&!c.is_room,gimg:(c.type==='group'&&!c.is_room&&c.avatar_url)||null,game:c.game||null}});
+ if(data)LDB.set('meta','chats',chats.map(c=>({id:c.id,type:c.type,name:c.name,uid:c.uid,avatar:c.avatar,h:c.h,last:c.last,at:c.at,ttl:c.ttl,kind:c.kind,custom:c.custom,gimg:c.gimg,game:c.game}))).catch(()=>{});
  if(cur){const n=chats.find(x=>x.id===cur.id);if(n){n.msgs=cur.msgs;n.reacts=cur.reacts;n.reply=cur.reply;cur=n}}
  try{
   if(chats.some(c=>RD[c.id]==null)){
@@ -2072,10 +2072,11 @@ async function loadChats(){
  renderChats();
  if(!purged){purged=true;if(!STALE){sb.rpc('vyro_purge_expired');syncInbox()}openFromUrl()}
 }
+const inF=(c,t)=>t==='all'||(t==='group'?c.type==='group'&&!c.custom:t==='cgrp'?!!c.custom:c.type==='friend');
 function renderChats(){
- const cnt=t=>chats.filter(c=>t==='all'||c.type===t).length;
+ const cnt=t=>chats.filter(c=>inF(c,t)).length;
  $('#chips').innerHTML=[['all','Toutes'],['group','Room'],['friend','Amis']].map(([k,l])=>`<button class="chip ${filter===k?'cur':''}" data-f="${k}">${l}<em>${cnt(k)}</em></button>`).join('');
- const list=chats.filter(c=>(filter==='all'||c.type===filter)&&c.name.toLowerCase().includes(q));
+ const list=chats.filter(c=>inF(c,filter)&&c.name.toLowerCase().includes(q));
  $('#chatList').innerHTML=list.map(c=>`<div class="chat" data-id="${c.id}">${av(c,52,'')}<div class="cm"><div class="r1"><b>${esc(c.name)}${c.ttl?`<em class="eph" title="Messages éphémères">${I('clock')}</em>`:''}</b><span class="tm ${c.unread?'hot':''}">${tfmt(c.at)}</span></div><div class="r2"><span class="lm${TY[c.id]?' typ':''}">${TY[c.id]?typLbl(c,TY[c.id].n)+typDots():esc(c.last)}</span>${c.unread?`<span class="bdg">${c.unread}</span>`:''}</div></div></div>`).join('')||`<div class="emptyart">${chats.length?'':ART_CHAT}<p>${chats.length?'Aucune conversation trouvée':'Aucune conversation pour l’instant.<br>Appuie sur + pour écrire à quelqu’un.'}</p></div>`;
  const tot=chats.reduce((s,c)=>s+c.unread,0),nb=$('#nbChat');
  if(nb){nb.hidden=!tot;nb.textContent=tot>99?'99+':tot}
@@ -2125,7 +2126,7 @@ window.__typSub=function(id){
 function setStatus(){
  if(!cur)return;
  const bl=cur.type!=='group'&&blocks.has(cur.uid);
- const t=bl?'Contact bloqué':typing?(cur.type==='group'&&typing!==true?typing+' écrit…':'écrit…'):[(cur.type!=='group'&&typeof presText==='function'?presText(cur):''),cur.ttl?'⏱ '+ttlLabel(cur.ttl):''].filter(Boolean).join(' · ')||(cur.type==='group'?'Groupe':'');
+ const t=bl?'Contact bloqué':typing?(cur.type==='group'&&typing!==true?typing+' écrit…':'écrit…'):[(cur.type!=='group'&&typeof presText==='function'?presText(cur):''),cur.ttl?'⏱ '+ttlLabel(cur.ttl):''].filter(Boolean).join(' · ')||(cur.type==='group'?(cur.custom&&window.__grpLbl?window.__grpLbl(cur):'Groupe'):'');
  const e=$('#tSt');if(typing&&!bl)e.innerHTML=typLbl(cur,typing)+typDots();else e.textContent=t;e.classList.toggle('typ',!!typing&&!bl);
  $('#tCallA').hidden=$('#tCallV').hidden=cur.type==='group';
 }
@@ -4705,11 +4706,11 @@ $('#tCallV').onclick=()=>startCall('video');
 $('#tMenu').onclick=()=>{
  if(!cur)return;
  const dm=cur.type!=='group',bl=dm&&blocks.has(cur.uid);
- const rows=[['search','Rechercher dans la discussion','srch'],dm?['user','Voir le profil','prof']:null,['clock','Messages éphémères'+(cur.ttl?' · '+ttlLabel(cur.ttl):' · désactivés'),'ttl'],
-  dm?(bl?['ban','Débloquer ce contact','unb']:['ban','Bloquer ce contact','blk','dng']):null,dm?['flag','Signaler ce contact','rep','dng']:null].filter(Boolean);
+ const rows=[['search','Rechercher dans la discussion','srch'],dm?['user','Voir le profil','prof']:null,cur.custom?['users','Infos du groupe','ginfo']:null,['clock','Messages éphémères'+(cur.ttl?' · '+ttlLabel(cur.ttl):' · désactivés'),'ttl'],
+  dm?(bl?['ban','Débloquer ce contact','unb']:['ban','Bloquer ce contact','blk','dng']):null,dm?['flag','Signaler ce contact','rep','dng']:null,cur.custom?['x','Quitter le groupe','gleave','dng']:null].filter(Boolean);
  const sh=openSheet('Options',rows.map(([i,t,a,c])=>`<div class="opt ${c||''}" data-act="${a}">${I(i)}<span>${esc(t)}</span></div>`).join(''));
  sh.onclick=e=>{const o=e.target.closest('[data-act]');if(!o)return;const a=o.dataset.act;closeSheet();
-  if(a==='srch')setTimeout(openThreadSearch,200);else if(a==='prof')openProfile(cur.uid);else if(a==='ttl')setTimeout(ttlSheet,260);
+  if(a==='srch')setTimeout(openThreadSearch,200);else if(a==='prof')openProfile(cur.uid);else if(a==='ginfo'&&window.__giOpen)window.__giOpen(cur.id);else if(a==='gleave'&&window.__giLeave)window.__giLeave();else if(a==='ttl')setTimeout(ttlSheet,260);
   else if(a==='blk')blockUser(cur.uid,cur.name);else if(a==='unb')unblockUser(cur.uid,cur.name);else if(a==='rep')reportSheet('user',cur.uid,'ce contact')};
 };
 function ttlSheet(){
@@ -8817,14 +8818,22 @@ ${R('.avgz')}{animation:avrg 8s ease-in-out infinite}
  const _bc=bcChip;
  bcChip=function(){const r=_bc.apply(this,arguments);try{hSync()}catch(e){}return r};
 
+
  function fbar(){
   const g=filter==='group',all=filter==='all';
-  const n=chats.filter(c=>all||(g?c.type==='group':c.type!=='group')).length;
   const el=$('#fbar');if(!el)return;
-  el.innerHTML=`<span class="fi">${g?SVG_SAL:SVG_AMI}</span><b>${g?'Salons':all?'Discussions':'Amis'}</b><em>${n}</em>`;
+  if(!g&&!all){
+   const ng=chats.filter(c=>inF(c,'cgrp')).length,na=chats.filter(c=>inF(c,'friend')).length,onG=filter==='cgrp';
+   el.innerHTML=`<div class="fseg"><button type="button" data-fk="cgrp" class="${onG?'on':''}">${I('users')}<span>Groupes</span><i class="fct">${ng}</i></button><button type="button" data-fk="friend" class="${onG?'':'on'}">${SVG_AMI}<span>Amis</span><i class="fct">${na}</i></button></div>`;
+  }else{
+   const n=chats.filter(c=>all||inF(c,'group')).length;
+   el.innerHTML=`<span class="fi">${g?SVG_SAL:SVG_AMI}</span><b>${g?'Salons':'Discussions'}</b><em>${n}</em>`;
+  }
   const L=$('#chatList');
-  if(L&&!L.children.length&&!q)L.innerHTML=`<p class="empty fe">${g?'Aucun salon pour l’instant.<br>Crée le premier avec le bouton « Créer ».':'Aucun ami pour l’instant.<br>Appuie sur « Écrire » pour démarrer une discussion.'}</p>`;
+  if(L&&!L.children.length&&!q)L.innerHTML=filter==='cgrp'?`<p class="empty fe">Aucun groupe pour l’instant.<br>Crée un groupe Otaku, Gamers ou Amis.</p><button type="button" class="vrnew" id="fbNewG" style="margin:6px auto 0;width:auto;padding:12px 22px">${I('users')}Créer un groupe</button>`:`<p class="empty fe">${g?'Aucun salon pour l’instant.<br>Crée le premier avec le bouton « Créer ».':'Aucun ami pour l’instant.<br>Appuie sur « Écrire » pour démarrer une discussion.'}</p>`;
  }
+ (function(){const el=$('#fbar');if(el&&!el.__fk){el.__fk=1;el.addEventListener('click',e=>{const b=e.target.closest('[data-fk]');if(b&&filter!==b.dataset.fk){filter=b.dataset.fk;(window.__rcNow||renderChats)()}})}})();
+ document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('#fbNewG')&&window.__ngOpen)window.__ngOpen()});
  function navSync(){
   if(curScreen!=='chat')return;
   $$('#nav button').forEach(b=>b.classList.toggle('cur',b.dataset.t===(filter==='group'?'salons':'chat')));
@@ -8836,7 +8845,7 @@ ${R('.avgz')}{animation:avrg 8s ease-in-out infinite}
  const _tab=tab;
  tab=function(n){
   if(n==='salons'){filter='group';n='chat'}
-  else if(n==='chat'&&filter!=='friend'){filter='friend'}
+  else if(n==='chat'&&filter!=='friend'&&filter!=='cgrp'){filter='friend'}
   return _tab.call(this,n);
  };
  filter='friend';
@@ -10270,7 +10279,7 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
    const sc=$('#s-chat');if(sc)sc.classList.toggle('rmsal',filter==='group');sc.classList.toggle('rmnc',filter==='group'&&!RM.can);
    if(filter==='group'&&curScreen==='chat'){decorate();loadRooms(false)}
    else if(curScreen==='chat'){annRender();loadAnn();emptyHome();pinOtaku()}
-   const fb=$('#fbar em');if(fb&&filter==='group')fb.textContent=String((chats||[]).filter(c=>c.type==='group').length);
+   const fb=$('#fbar em');if(fb&&filter==='group')fb.textContent=String((chats||[]).filter(c=>inF(c,'group')).length);
   }catch(e){}
   return r;
  };
@@ -10281,7 +10290,7 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
   const L=$('#chatList'),P=$('#otkPin');if(!L||!P)return;
   P.innerHTML='';
   L.querySelectorAll(':scope>.otk').forEach(x=>x.remove());
-  if(filter==='group'||q)return;
+  if(filter==='group'||filter==='cgrp'||q)return;
   rmSeed();
   const r=RM.list.find(x=>x.category==='general'&&x.official)||RM.list.find(x=>x.category==='general');
   if(!r){if(!pinOtaku.busy){pinOtaku.busy=1;loadRooms(false).then(()=>{pinOtaku.busy=0;if(curScreen==='chat'&&filter!=='group'&&!L.querySelector(':scope>.otk')&&RM.list.some(x=>x.category==='general'))pinOtaku()},()=>{pinOtaku.busy=0})}return}
@@ -10350,9 +10359,9 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
 
  /* le bouton « + » crée un salon quand on est dans l'onglet Salons */
  const fab=$('#fab'),_f=fab.onclick;
- fab.onclick=function(){if(filter==='group'&&curScreen==='chat')return RM.can?createSheet():undefined;return _f&&_f.apply(this,arguments)};
+ fab.onclick=function(){if(filter==='cgrp'&&curScreen==='chat'&&window.__ngOpen){window.__ngOpen();return}if(filter==='group'&&curScreen==='chat')return RM.can?createSheet():undefined;return _f&&_f.apply(this,arguments)};
  const bn=$('#bNew'),_b=bn&&bn.onclick;
- if(bn)bn.onclick=function(){if(filter==='group'&&curScreen==='chat')return RM.can?createSheet():undefined;return _b&&_b.apply(this,arguments)};
+ if(bn)bn.onclick=function(){if(filter==='cgrp'&&curScreen==='chat'&&window.__ngOpen){window.__ngOpen();return}if(filter==='group'&&curScreen==='chat')return RM.can?createSheet():undefined;return _b&&_b.apply(this,arguments)};
 
  /* ---------------- créer un salon ---------------- */
  function friendsList(){return (chats||[]).filter(c=>c.type!=='group'&&c.uid)}
@@ -13534,6 +13543,31 @@ body.vr-on #bd{z-index:96}body.vr-on #sh{z-index:97}
 .lfch{display:flex;flex-wrap:wrap;gap:7px;margin:6px 0 4px}.lfch button{padding:8px 12px;border-radius:999px;border:1px solid var(--line);background:var(--card2,rgba(128,128,160,.1));color:inherit;font-size:13px}.lfch button.on{background:#7c3aed;border-color:#7c3aed;color:#fff}
 .lfst{display:flex;align-items:center;gap:16px;margin:4px 0}.lfst button{width:42px;height:42px;border-radius:50%;border:1px solid var(--line);background:var(--card2,rgba(128,128,160,.1));color:inherit;font-size:22px}.lfst b{font-size:22px;min-width:28px;text-align:center}
 body.ng-on #bd{z-index:96}body.ng-on #sh{z-index:97}
+
+/* v155 : infos du groupe */
+#gi{position:absolute;inset:0;z-index:76;display:flex;flex-direction:column;background:var(--bg);color:var(--text)}
+#gi[hidden]{display:none}
+.gibody{padding-bottom:40px}
+.gihero{display:flex;flex-direction:column;align-items:center;text-align:center;padding:14px 8px 6px}
+.giav{position:relative;border:0;background:none;padding:0;border-radius:50%;display:flex;color:inherit}
+.giav>i{position:absolute;right:-2px;bottom:-2px;width:34px;height:34px;border-radius:50%;background:#7c3aed;color:#fff;display:flex;align-items:center;justify-content:center;border:3px solid var(--bg);font-style:normal}
+.giav>i .ic{width:16px;height:16px}.giav.sm>i{width:28px;height:28px}.giav.sm>i .ic{width:14px;height:14px}
+.gihero h2{margin:12px 0 6px;font-size:22px}
+.gik{font-size:13px;font-weight:700;padding:4px 12px;border-radius:999px;background:rgba(124,58,237,.16)}
+.gid{margin:10px 0 2px;opacity:.85;font-size:14px;line-height:1.4;max-width:320px}.gid em{opacity:.6}
+.gisub{opacity:.6;margin-top:6px;font-size:12.5px}
+.gibtn{display:flex;gap:10px;margin-top:14px}.gibtn button{display:flex;align-items:center;gap:7px;padding:10px 16px;border-radius:14px;border:1px solid var(--line);background:var(--card2,rgba(128,128,160,.1));color:inherit;font-weight:700;font-size:14px}.gibtn .ic{width:16px;height:16px}
+.gimr{display:flex;align-items:center;gap:12px;padding:9px 4px;border-radius:14px}
+.gibd{font-size:11.5px;font-weight:800;padding:3px 8px;border-radius:999px;background:rgba(34,197,94,.18);color:#16a34a;flex:none}
+.gileave{width:100%;margin-top:22px;padding:14px;border:0;border-radius:16px;background:rgba(225,29,72,.12);color:#e11d48;font-weight:800;font-size:15px}
+.gied{display:flex;align-items:center;gap:14px;margin-bottom:10px}.gipb{display:flex;flex-direction:column;gap:8px}.gipb button{padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card2,rgba(128,128,160,.1));color:inherit;text-align:left;font-size:14px}
+
+.fbar .fseg{flex:1;display:flex;gap:8px;min-width:0;width:100%}
+.fbar .fseg button{flex:1;display:flex;align-items:center;justify-content:center;gap:7px;min-width:0;height:42px;border:0;border-radius:16px;background:var(--card2,rgba(128,128,160,.14));color:var(--text);opacity:.8;font:700 17px var(--fh,inherit);padding:0 8px}
+.fbar .fseg button.on{opacity:1;background:linear-gradient(135deg,#8b5cf6,#a855f7);color:#fff;box-shadow:0 0 14px rgba(168,85,247,.55)}
+.fbar .fseg .ic,.fbar .fseg svg{width:21px!important;height:21px!important;flex:none}
+.fbar .fseg .fct{font-style:normal;font-size:13px;font-weight:800;min-width:24px;height:22px;border-radius:11px;display:grid;place-items:center;background:rgba(0,0,0,.28);padding:0 6px}
+.fbar .fseg button:not(.on) .fct{background:rgba(128,128,160,.22)}
 .flurep{margin:10px 0 0;padding:10px 12px;border-radius:12px;background:var(--card2);color:var(--text);font:12.5px/1.5 ui-monospace,monospace;white-space:pre-wrap;word-break:break-word}`;
  document.head.appendChild(st);
 })();
@@ -13901,7 +13935,8 @@ body.ng-on #bd{z-index:96}body.ng-on #sh{z-index:97}
 })();
 
 
-/* ===== v154 : création de groupe (types + liste de contacts) et parties Gamers ===== */
+
+/* ===== v155 : création de groupe (types + liste de contacts) et parties Gamers ===== */
 (()=>{
  const KINDS=[
   ['otaku','🎌','Otaku','Quiz anime, défis entre amis, salon vocal'],
@@ -13919,13 +13954,14 @@ body.ng-on #bd{z-index:96}body.ng-on #sh{z-index:97}
 
  /* ---------- création de groupe ---------- */
  const ngTop=(t,sub,back)=>`<div class="ngtop"><button type="button" class="ngbk" data-n="${back||'back'}" aria-label="Retour">${I('back')}</button><div><b>${t}</b>${sub?`<small>${sub}</small>`:''}</div></div>`;
- async function ngOpen(){
+ async function ngOpen(opt){
   if(NG)return;
-  NG={step:1,kind:null,sel:new Map(),contacts:null,q:'',res:[],seq:0,busy:false};
+  NG={step:1,kind:null,game:'',sel:new Map(),contacts:null,q:'',res:[],seq:0,busy:false,mode:'new',exclude:new Set()};
+  if(opt&&opt.add){NG.mode='add';NG.cid=opt.add;NG.gname=opt.name||'';NG.exclude=new Set(opt.exclude||[]);NG.step=2;NG.kind=opt.kind||'friends'}
   ngDraw();
   ngLoad();
  }
- function ngClose(){NG=null;const o=$('#ng');if(o){o.hidden=true;o.innerHTML=''}document.body.classList.remove('ng-on')}
+ function ngClose(){NG=null;const o=$('#ng');if(o){o.hidden=true;o.innerHTML=''}if(!GI)document.body.classList.remove('ng-on')}
  async function ngLoad(){
   const ids=new Set((chats||[]).filter(c=>c.type!=='group'&&c.uid).map(c=>c.uid));
   following.forEach(u=>ids.add(u));ids.delete(me.id);
@@ -13934,7 +13970,7 @@ body.ng-on #bd{z-index:96}body.ng-on #sh{z-index:97}
    try{const {data}=await sb.from('vyro_profiles').select('id,username,display_name,avatar_url').in('id',[...ids].slice(0,300));rows=data||[]}catch(e){}
   }
   if(!NG)return;
-  NG.contacts=rows.filter(u=>!blocks.has(u.id)).sort((a,b)=>nm(a).localeCompare(nm(b),'fr',{sensitivity:'base'}));
+  NG.contacts=rows.filter(u=>!blocks.has(u.id)&&!NG.exclude.has(u.id)).sort((a,b)=>nm(a).localeCompare(nm(b),'fr',{sensitivity:'base'}));
   if(NG.step===2)ngList();
  }
  const nm=u=>u.display_name||u.username||'';
@@ -13944,11 +13980,11 @@ body.ng-on #bd{z-index:96}body.ng-on #sh{z-index:97}
   if(NG.step===1){
    o.innerHTML=ngTop('Nouveau groupe','Choisis le type de groupe')+`<div class="ngbody"><p class="ngh">Chaque type a ses propres fonctions.</p>${KINDS.map(k=>`<button type="button" class="ngk" data-k="${k[0]}"><span class="ngke">${k[1]}</span><span class="ngkt"><b>${k[2]}</b><small>${k[3]}</small></span>${I('chev')}</button>`).join('')}</div>`;
   }else if(NG.step===2){
-   o.innerHTML=ngTop('Ajouter des membres',kInfo(NG.kind)[1]+' '+kInfo(NG.kind)[2])+`<div class="ngsr">${I('search')}<input id="ngQ" autocomplete="off" autocapitalize="none" placeholder="Chercher un contact ou un pseudo" value="${esc(NG.q)}"></div><div id="ngCh" class="ngch"></div><div class="ngbody" id="ngList"></div><div class="ngfoot"><button type="button" class="vrnew" id="ngNext" data-n="next"></button></div>`;
+   o.innerHTML=ngTop('Ajouter des membres',NG.mode==='add'?esc(NG.gname):kInfo(NG.kind)[1]+' '+kInfo(NG.kind)[2])+`<div class="ngsr">${I('search')}<input id="ngQ" autocomplete="off" autocapitalize="none" placeholder="Chercher un contact ou un pseudo" value="${esc(NG.q)}"></div><div id="ngCh" class="ngch"></div><div class="ngbody" id="ngList"></div><div class="ngfoot"><button type="button" class="vrnew" id="ngNext" data-n="next"></button></div>`;
    ngChips();ngList();
   }else{
    const ki=kInfo(NG.kind);
-   o.innerHTML=ngTop('Nom du groupe',ki[1]+' '+ki[2],'prev')+`<div class="ngbody"><div class="ngbig">${ki[1]}</div><input id="ngName" class="vrin" maxlength="40" placeholder="${KDEF[NG.kind]}" autocomplete="off"><div class="ngsec">${NG.sel.size} membre${NG.sel.size>1?'s':''} + toi</div><div class="ngav">${[...NG.sel.values()].map(u=>`<span class="ngp">${av({name:nm(u),h:hue(u.username||nm(u)),uid:u.id,avatar:u.avatar_url},44,null)}<small>${esc(nm(u))}</small></span>`).join('')}</div></div><div class="ngfoot"><button type="button" class="vrnew" id="ngMake" data-n="make">${I('users')}Créer le groupe</button></div>`;
+   o.innerHTML=ngTop('Nom du groupe',ki[1]+' '+ki[2],'prev')+`<div class="ngbody"><div class="ngbig">${ki[1]}</div><input id="ngName" class="vrin" maxlength="40" placeholder="${KDEF[NG.kind]}" autocomplete="off">${NG.kind==='gamers'?`<div class="ngsec">Jeu du groupe</div><input id="ngGame" class="vrin" maxlength="40" placeholder="Choisis ou écris un jeu" value="${esc(NG.game)}" autocomplete="off" style="margin-bottom:8px"><div class="lfch" id="ngGc">${GAMES.map(g=>`<button type="button" data-gm="${esc(g)}" class="${NG.game===g?'on':''}">${esc(g)}</button>`).join('')}</div>`:''}<div class="ngsec">${NG.sel.size} membre${NG.sel.size>1?'s':''} + toi</div><div class="ngav">${[...NG.sel.values()].map(u=>`<span class="ngp">${av({name:nm(u),h:hue(u.username||nm(u)),uid:u.id,avatar:u.avatar_url},44,null)}<small>${esc(nm(u))}</small></span>`).join('')}</div></div><div class="ngfoot"><button type="button" class="vrnew" id="ngMake" data-n="make">${I('users')}Créer le groupe</button></div>`;
    setTimeout(()=>{const i=$('#ngName');if(i)i.focus()},250);
   }
  }
@@ -13956,7 +13992,7 @@ body.ng-on #bd{z-index:96}body.ng-on #sh{z-index:97}
   const c=$('#ngCh'),b=$('#ngNext');if(!c||!NG)return;
   c.innerHTML=[...NG.sel.values()].map(u=>`<button type="button" class="ngchip" data-u="${esc(u.id)}">${av({name:nm(u),h:hue(u.username||nm(u)),uid:u.id,avatar:u.avatar_url},30,null)}<span>${esc(nm(u))}</span><i>✕</i></button>`).join('');
   c.hidden=!NG.sel.size;
-  b.disabled=!NG.sel.size;b.textContent=NG.sel.size?'Suivant · '+NG.sel.size+' sélectionné'+(NG.sel.size>1?'s':''):'Choisis au moins une personne';
+  b.disabled=!NG.sel.size;b.textContent=NG.sel.size?(NG.mode==='add'?'Ajouter · ':'Suivant · ')+NG.sel.size+' sélectionné'+(NG.sel.size>1?'s':''):'Choisis au moins une personne';
  }
  function ngRow(u){return `<div class="ngr ${NG.sel.has(u.id)?'ngon':''}" data-u="${esc(u.id)}">${av({name:nm(u),h:hue(u.username||nm(u)),uid:u.id,avatar:u.avatar_url},44,null)}<div class="ngn"><b>${esc(nm(u))}</b><small>@${esc(u.username||'')}</small></div><span class="ngc">${I('check')}</span></div>`}
  function ngList(){
@@ -13980,7 +14016,7 @@ body.ng-on #bd{z-index:96}body.ng-on #sh{z-index:97}
   const my=++NG.seq;
   ngT=setTimeout(async()=>{
    try{const {data}=await sb.from('vyro_profiles').select('id,username,display_name,avatar_url').ilike('username','%'+q.replace(/_/g,'\\_')+'%').neq('id',me.id).limit(15);
-    if(!NG||NG.seq!==my)return;NG.res=(data||[]).filter(u=>!blocks.has(u.id));
+    if(!NG||NG.seq!==my)return;NG.res=(data||[]).filter(u=>!blocks.has(u.id)&&!NG.exclude.has(u.id));
     NG.res.forEach(u=>{if(NG.sel.has(u.id))NG.sel.set(u.id,u)});ngList()}catch(e){}
   },280);
  }
@@ -13995,26 +14031,40 @@ body.ng-on #bd{z-index:96}body.ng-on #sh{z-index:97}
  }
  async function ngMake(){
   const name=($('#ngName').value||'').trim();if(!name){toast('Donne un nom au groupe');return}
+  const game=NG.kind==='gamers'?(($('#ngGame')&&$('#ngGame').value)||'').trim():'';
   if(NG.busy)return;NG.busy=true;const b=$('#ngMake');b.disabled=true;
-  const {data,error}=await sb.rpc('vyro_create_group',{p_name:name,p_members:[...NG.sel.keys()],p_kind:NG.kind});
+  const {data,error}=await sb.rpc('vyro_create_group',{p_name:name,p_members:[...NG.sel.keys()],p_kind:NG.kind,p_game:game||null});
   if(error){NG.busy=false;b.disabled=false;toast(nErr(error));return}
   ngClose();await loadChats();openThread(data);
  }
  document.addEventListener('click',e=>{
   const o=e.target.closest&&e.target.closest('#ng');if(!o||!NG)return;
+  const gmb=e.target.closest('[data-gm]');
+  if(gmb){NG.game=gmb.dataset.gm;const i=$('#ngGame');if(i)i.value=NG.game;$$('#ngGc button').forEach(x=>x.classList.toggle('on',x===gmb));return}
   const k=e.target.closest('[data-k]');
   if(k){NG.kind=k.dataset.k;NG.step=2;ngDraw();return}
   const u=e.target.closest('[data-u]');
   if(u){ngTap(u.dataset.u);return}
   const n=e.target.closest('[data-n]');
   if(!n)return;const a=n.dataset.n;
-  if(a==='back'){if(NG.step===1)ngClose();else{NG.step=NG.step-1;ngDraw()}}
+  if(a==='back'){if(NG.step===1||NG.mode==='add')ngClose();else{NG.step=NG.step-1;ngDraw()}}
   else if(a==='prev'){NG.step=2;ngDraw()}
-  else if(a==='next'){if(NG.sel.size){NG.step=3;ngDraw()}}
+  else if(a==='next'){if(NG.sel.size){if(NG.mode==='add')ngAddDone();else{NG.step=3;ngDraw()}}}
   else if(a==='make')ngMake();
  },true);
- document.addEventListener('input',e=>{if(e.target.id==='ngQ'&&NG){NG.q=e.target.value;ngList();ngSearch()}},true);
+ document.addEventListener('input',e=>{if(e.target.id==='ngQ'&&NG){NG.q=e.target.value;ngList();ngSearch()}
+  if(e.target.id==='ngGame'&&NG){NG.game=e.target.value;$$('#ngGc button').forEach(x=>x.classList.toggle('on',x.dataset.gm===NG.game))}},true);
  document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='ngName'){e.preventDefault();ngMake()}},true);
+
+ async function ngAddDone(){
+  if(NG.busy)return;NG.busy=true;const b=$('#ngNext');b.disabled=true;
+  const cid=NG.cid,ids=[...NG.sel.keys()];
+  const {data,error}=await sb.rpc('vyro_group_add',{p_cid:cid,p_users:ids});
+  NG.busy=false;
+  if(error){b.disabled=false;toast(nErr(error));return}
+  ngClose();toast(data?data+' membre'+(data>1?'s ajoutés':' ajouté')+' ✅':'Personne à ajouter');
+  if(GI&&GI.cid===cid)giLoad();
+ }
  window.__ngOpen=ngOpen;
 
  /* ---------- Gamers : parties ---------- */
@@ -14051,11 +14101,12 @@ body.ng-on #bd{z-index:96}body.ng-on #sh{z-index:97}
  function lfNew(cid){
   let slots=4,when='Maintenant';
   const sh=openSheet('Chercher des joueurs',`<label class="fld">Jeu<input id="lfG" maxlength="40" placeholder="ex : Free Fire" autocomplete="off"></label>
-  <div class="lfch" id="lfGc">${GAMES.map(g=>`<button type="button" data-g="${esc(g)}">${esc(g)}</button>`).join('')}</div>
+  <div class="lfch" id="lfGc">${(cur&&cur.game&&!GAMES.includes(cur.game)?[cur.game]:[]).concat(GAMES).map(g=>`<button type="button" data-g="${esc(g)}">${esc(g)}</button>`).join('')}</div>
   <div class="ngsec">Nombre de joueurs (toi compris)</div><div class="lfst"><button type="button" data-s="-1">−</button><b id="lfS">${slots}</b><button type="button" data-s="1">+</button></div>
   <div class="ngsec">Quand ?</div><div class="lfch" id="lfW">${WHENS.map((w,i)=>`<button type="button" data-w="${w}" class="${i?'':'on'}">${w}</button>`).join('')}</div>
   <label class="fld">Message (facultatif)<input id="lfN" maxlength="80" placeholder="ex : mode classé, avec micro" autocomplete="off"></label>
   <button type="button" class="vrnew" data-lf="go" style="margin-top:12px">${I('users')}Publier dans le groupe</button>`);
+  if(cur&&cur.game)setTimeout(()=>{const i=$('#lfG');if(i&&!i.value)i.value=cur.game},30);
   sh.onclick=async e=>{
    const g=e.target.closest('[data-g]');if(g){$('#lfG').value=g.dataset.g;return}
    const s=e.target.closest('[data-s]');if(s){slots=Math.max(2,Math.min(10,slots+(+s.dataset.s)));$('#lfS').textContent=slots;return}
@@ -14074,6 +14125,129 @@ body.ng-on #bd{z-index:96}body.ng-on #sh{z-index:97}
  tl.onclick=lfOpen;
  window.__lfOpen=lfOpen;
  setInterval(()=>{tl.hidden=!(typeof cur!=='undefined'&&cur&&cur.kind==='gamers'&&curScreen==='thread')},1200);
+
+ /* ---------- infos du groupe (admin : photo, nom, jeu, membres, admins) ---------- */
+ let GI=null;
+ const dateFr=iso=>{try{return new Date(iso).toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'})}catch(e){return''}};
+ window.__grpLbl=c=>{const k=kInfo(c.kind||'friends');return k[1]+' '+k[2]+(c.kind==='gamers'&&c.game?' · '+c.game:'')};
+ async function giOpen(cid){
+  const c=(chats||[]).find(x=>x.id===cid);if(!c||!c.custom)return;
+  if(GI)return;GI={cid,info:null};
+  const o=$('#gi');o.hidden=false;document.body.classList.add('ng-on');
+  o.innerHTML=ngTop('Infos du groupe','','gback')+'<p class="ngempty">Chargement…</p>';
+  await giLoad();
+ }
+ function giClose(){GI=null;const o=$('#gi');if(o){o.hidden=true;o.innerHTML=''}if(!NG)document.body.classList.remove('ng-on')}
+ async function giLoad(){
+  const g=GI;if(!g)return;
+  const {data,error}=await sb.rpc('vyro_group_info',{p_cid:g.cid});
+  if(GI!==g)return;
+  if(error){toast('Impossible de charger le groupe');giClose();return}
+  g.info=data;giDraw();giSync(data);
+ }
+ /* met à jour la liste des discussions et l'en-tête avec les nouvelles infos */
+ function giSync(d){
+  const c=(chats||[]).find(x=>x.id===d.id);if(!c)return;
+  c.name=d.name;c.gimg=d.avatar_url||null;c.game=d.game||null;c.kind=d.kind||c.kind;
+  if(cur&&cur.id===c.id){cur.name=c.name;cur.gimg=c.gimg;cur.game=c.game;try{$('#tAv').innerHTML=av(cur,44);$('#tName').textContent=cur.name;setStatus()}catch(e){}}
+  try{renderChats()}catch(e){}
+ }
+ function giDraw(){
+  const o=$('#gi'),g=GI&&GI.info;if(!o||!g)return;
+  const ki=kInfo(g.kind||'friends'),adm=g.me_admin,n=g.members.length;
+  const pic=av({type:'group',name:g.name,h:hue(g.name),gimg:g.avatar_url},104,null);
+  const rows=g.members.map(m=>{
+   const cr=m.uid===g.created_by;
+   return `<div class="gimr" data-gu="${esc(m.uid)}">${av({name:m.name,h:hue(m.username||m.name),uid:m.uid,avatar:m.avatar},44,null)}<div class="ngn"><b>${esc(m.uid===me.id?'Toi':m.name)}</b><small>@${esc(m.username||'')}</small></div>${cr?'<span class="gibd">Créateur</span>':m.role==='admin'?'<span class="gibd">Admin</span>':''}</div>`}).join('');
+  o.innerHTML=ngTop('Infos du groupe','','gback')+`<div class="ngbody gibody">
+   <div class="gihero"><button type="button" class="giav" data-g="${adm?'edit':'none'}">${pic}${adm?`<i>${I('camera')}</i>`:''}</button>
+    <h2>${esc(g.name)}</h2><span class="gik">${ki[1]} ${ki[2]}${g.kind==='gamers'&&g.game?' · '+esc(g.game):''}</span>
+    <p class="gid">${g.description?esc(g.description):(adm?'<em>Appuie sur Modifier pour ajouter une description</em>':'')}</p>
+    <small class="gisub">${n} membre${n>1?'s':''} · créé le ${dateFr(g.created_at)}</small>
+    ${adm?`<div class="gibtn"><button type="button" data-g="edit">${I('pencil')}Modifier</button><button type="button" data-g="add">${I('userplus')}Ajouter</button></div>`:''}</div>
+   <div class="ngsec">${n} membre${n>1?'s':''}</div>${rows}
+   <button type="button" class="gileave" data-g="leave">Quitter le groupe</button></div>`;
+ }
+ function giEdit(){
+  const g=GI&&GI.info;if(!g||!g.me_admin)return;
+  let file=null,rm=false;
+  const sh=openSheet('Modifier le groupe',`<div class="gied"><button type="button" class="giav sm" id="giPh">${av({type:'group',name:g.name,h:hue(g.name),gimg:g.avatar_url},84,null)}<i>${I('camera')}</i></button><div class="gipb"><button type="button" data-e="photo">📷 Changer la photo</button>${g.avatar_url?'<button type="button" data-e="rmph">Retirer la photo</button>':''}</div></div>
+   <input type="file" id="giFile" accept="image/*" hidden>
+   <label class="fld">Nom du groupe<input id="giName" maxlength="40" value="${esc(g.name)}" autocomplete="off"></label>
+   <label class="fld">Description<input id="giDesc" maxlength="200" value="${esc(g.description||'')}" placeholder="De quoi parle ce groupe ?" autocomplete="off"></label>
+   ${g.kind==='gamers'?`<div class="ngsec">Jeu du groupe</div><input id="giGame" class="vrin" maxlength="40" value="${esc(g.game||'')}" placeholder="Choisis ou écris un jeu" autocomplete="off" style="margin-bottom:8px"><div class="lfch" id="giGc">${GAMES.map(x=>`<button type="button" data-gm="${esc(x)}" class="${g.game===x?'on':''}">${esc(x)}</button>`).join('')}</div>`:''}
+   <button type="button" class="vrnew" data-e="save" style="margin-top:12px">Enregistrer</button>`);
+  const f=$('#giFile');
+  f.onchange=()=>{const x=f.files&&f.files[0];if(!x)return;file=x;rm=false;const u=URL.createObjectURL(x);$('#giPh').innerHTML=`<div class="av" style="width:84px;height:84px"><img src="${u}" alt=""></div><i>${I('camera')}</i>`};
+  sh.onclick=async e=>{
+   const gm=e.target.closest('[data-gm]');if(gm){$('#giGame').value=gm.dataset.gm;$$('#giGc button').forEach(x=>x.classList.toggle('on',x===gm));return}
+   const b=e.target.closest('[data-e]');if(!b&&!e.target.closest('#giPh'))return;
+   const a=b?b.dataset.e:'photo';
+   if(a==='photo'){f.click();return}
+   if(a==='rmph'){file=null;rm=true;$('#giPh').innerHTML=av({type:'group',name:g.name,h:hue(g.name)},84,null)+`<i>${I('camera')}</i>`;b.hidden=true;return}
+   if(a==='save'){
+    const name=($('#giName').value||'').trim();if(!name){toast('Donne un nom au groupe');return}
+    b.disabled=true;
+    try{
+     let avatar=null;
+     if(file){
+      const blob=await squareJpeg(file,384);if(!blob)throw new Error('img');
+      const path=g.id+'/'+Date.now().toString(36)+'.jpg';
+      const up=await sb.storage.from('vyro-groups').upload(path,blob,{contentType:'image/jpeg',upsert:false,cacheControl:'3600'});
+      if(up.error)throw up.error;
+      avatar=sb.storage.from('vyro-groups').getPublicUrl(path).data.publicUrl;
+     }else if(rm)avatar='';
+     const args={p_cid:g.id,p_name:name,p_descr:($('#giDesc').value||'').trim()};
+     if(avatar!==null)args.p_avatar=avatar;
+     if(g.kind==='gamers')args.p_game=(($('#giGame').value)||'').trim();
+     const {error}=await sb.rpc('vyro_group_update',args);
+     if(error)throw error;
+     closeSheet();toast('Groupe mis à jour ✅');giLoad();
+    }catch(x){b.disabled=false;toast(x&&x.message==='img'?'Photo illisible':nErr(x))}
+   }
+  };
+ }
+ function giMember(uid){
+  const g=GI&&GI.info;if(!g||uid===me.id)return;
+  const m=g.members.find(x=>x.uid===uid);if(!m)return;
+  const cr=uid===g.created_by,adm=g.me_admin,iAmCr=g.created_by===me.id;
+  const rows=[['user','Voir le profil','prof']];
+  if(adm&&!cr)rows.push(m.role==='admin'?['crown','Retirer des admins','dn']:['crown','Nommer admin','up']);
+  if(adm&&!cr&&(m.role!=='admin'||iAmCr))rows.push(['ban','Retirer du groupe','rm','dng']);
+  const sh=openSheet(esc(m.name),rows.map(([i,t,a,c])=>`<div class="opt ${c||''}" data-act="${a}">${I(i)}<span>${t}</span></div>`).join(''));
+  sh.onclick=async e=>{
+   const o=e.target.closest('[data-act]');if(!o)return;const a=o.dataset.act;closeSheet();
+   if(a==='prof'){giClose();setTimeout(()=>openProfile(uid),200);return}
+   if(a==='rm'&&!confirm('Retirer '+m.name+' du groupe ?'))return;
+   const r=a==='rm'?await sb.rpc('vyro_group_remove',{p_cid:g.id,p_uid:uid}):await sb.rpc('vyro_group_role',{p_cid:g.id,p_uid:uid,p_role:a==='up'?'admin':'member'});
+   if(r.error){toast(nErr(r.error));return}
+   toast(a==='rm'?'Membre retiré':a==='up'?m.name+' est maintenant admin 👑':'Admin retiré');giLoad();
+  };
+ }
+ async function giLeave(){
+  const g=GI&&GI.info;if(!g)return;
+  if(!confirm('Quitter le groupe « '+g.name+' » ?'))return;
+  const {error}=await sb.rpc('vyro_group_leave',{p_cid:g.id});
+  if(error){toast(nErr(error));return}
+  giClose();
+  chats=(chats||[]).filter(x=>x.id!==g.id);
+  if(cur&&cur.id===g.id){cur=null;try{go('back')}catch(e){}}
+  try{await loadChats()}catch(e){}
+  try{renderChats()}catch(e){}
+  toast('Tu as quitté le groupe');
+ }
+ document.addEventListener('click',e=>{
+  const o=e.target.closest&&e.target.closest('#gi');if(!o||!GI)return;
+  const gu=e.target.closest('[data-gu]');if(gu){giMember(gu.dataset.gu);return}
+  const n=e.target.closest('[data-n]');if(n&&n.dataset.n==='gback'){giClose();return}
+  const b=e.target.closest('[data-g]');if(!b)return;const a=b.dataset.g;
+  if(a==='edit')giEdit();
+  else if(a==='add'){const g=GI.info;ngOpen({add:g.id,name:g.name,kind:g.kind,exclude:g.members.map(m=>m.uid)})}
+  else if(a==='leave')giLeave();
+ },true);
+ const _ti2=$('#tInfo');
+ _ti2.addEventListener('click',e=>{if(cur&&cur.type==='group'&&cur.custom){e.stopPropagation();giOpen(cur.id)}},true);
+ window.__giOpen=giOpen;window.__giLeave=async()=>{await giOpen(cur.id);giLeave()};
 })();
 
 /* ===== v149 : connecté en arrière-plan comme WhatsApp (APK Android) : messages instantanés + présence « en ligne » ===== */
