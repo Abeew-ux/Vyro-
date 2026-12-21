@@ -114,6 +114,7 @@ jobs:
                       String t = d.get("t");
                       if (t == null) t = "msg";
                       Context c = getApplicationContext();
+                      ack(d.get("pid"), d.get("u"));
                       NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
                       channels(nm);
                       if ("callend".equals(t)) nm.cancel(CALL_ID);
@@ -122,7 +123,8 @@ jobs:
                       String title = nz(d.get("title"), "VYRO"), body = nz(d.get("body"), "");
                       String cid = nz(d.get("cid"), "");
                       String name = nz(d.get("nm"), title);
-                      Bitmap av = avatar(d.get("ic"), name);
+                      final String ic = d.get("ic");
+                      Bitmap av = avatar(ic, name, false); /* instantané : photo déjà en mémoire, sinon pastille avec l'initiale */
                       String tag = nz(d.get("tag"), t);
                       int id = tag.hashCode();
 
@@ -151,6 +153,7 @@ jobs:
                           Notification n = b.build();
                           n.flags |= Notification.FLAG_INSISTENT; // la sonnerie se répète jusqu'à la réponse
                           nm.notify(CALL_ID, n);
+                          warm(ic, name);
                           return;
                       }
 
@@ -169,7 +172,51 @@ jobs:
                               .setAutoCancel(true).setContentIntent(pi).setOnlyAlertOnce(false);
                       if (av != null) b.setLargeIcon(av);
                       nm.notify(id, b.build());
+                      /* la photo de profil se télécharge ensuite, en silence : la notification n'attend plus le réseau */
+                      if (ic != null && ic.startsWith("https://") && !AVS.containsKey(ic)) {
+                          final NotificationCompat.Builder fb = b;
+                          final NotificationManager fn = nm;
+                          final int fid = id;
+                          final String fname = name;
+                          new Thread(new Runnable() { public void run() {
+                              try {
+                                  Bitmap nb = avatar(ic, fname, true);
+                                  if (nb != null && AVS.containsKey(ic)) {
+                                      fb.setLargeIcon(nb).setOnlyAlertOnce(true);
+                                      fn.notify(fid, fb.build());
+                                  }
+                              } catch (Throwable e2) { /* pas grave */ }
+                          } }).start();
+                      }
                   } catch (Throwable e) { /* ne jamais planter le service */ }
+              }
+
+              /** Photos de profil déjà téléchargées (en mémoire). */
+              static final java.util.HashMap<String, Bitmap> AVS = new java.util.HashMap<String, Bitmap>();
+
+              /** Prépare la photo en arrière-plan pour la prochaine notification. */
+              private void warm(final String url, final String name) {
+                  if (url == null || !url.startsWith("https://") || AVS.containsKey(url)) return;
+                  new Thread(new Runnable() { public void run() { try { avatar(url, name, true); } catch (Throwable e) { /* pas grave */ } } }).start();
+              }
+
+              /** Accusé de réception envoyé au serveur : sert à mesurer si les notifications arrivent vraiment, et en combien de temps. */
+              private void ack(final String pid, final String u) {
+                  if (pid == null || u == null) return;
+                  new Thread(new Runnable() { public void run() {
+                      try {
+                          HttpURLConnection h = (HttpURLConnection) new URL("https://cetbspgxsqbaousqrara.supabase.co/functions/v1/vyro-ack").openConnection();
+                          h.setConnectTimeout(8000); h.setReadTimeout(8000);
+                          h.setRequestMethod("POST");
+                          h.setRequestProperty("Content-Type", "application/json");
+                          h.setDoOutput(true);
+                          byte[] body = ("{\"p\":\"" + pid + "\",\"u\":\"" + u + "\"}").getBytes("UTF-8");
+                          java.io.OutputStream os = h.getOutputStream();
+                          os.write(body); os.close();
+                          h.getResponseCode();
+                          h.disconnect();
+                      } catch (Throwable e) { /* pas grave */ }
+                  } }).start();
               }
 
               private static String nz(String s, String def) { return (s == null || s.length() == 0) ? def : s; }
@@ -196,15 +243,19 @@ jobs:
               }
 
               /** Photo de profil ronde ; à défaut une pastille colorée avec l'initiale. */
-              private Bitmap avatar(String url, String name) {
+              private Bitmap avatar(String url, String name, boolean net) {
                   Bitmap src = null;
                   try {
                       if (url != null && url.startsWith("https://")) {
-                          HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
-                          h.setConnectTimeout(5000); h.setReadTimeout(5000);
-                          InputStream in = h.getInputStream();
-                          src = BitmapFactory.decodeStream(in);
-                          in.close();
+                          synchronized (AVS) { src = AVS.get(url); }
+                          if (src == null && net) {
+                              HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
+                              h.setConnectTimeout(4000); h.setReadTimeout(4000);
+                              InputStream in = h.getInputStream();
+                              src = BitmapFactory.decodeStream(in);
+                              in.close();
+                              if (src != null) synchronized (AVS) { if (AVS.size() > 40) AVS.clear(); AVS.put(url, src); }
+                          }
                       }
                   } catch (Throwable e) { src = null; }
                   int s = 128;
