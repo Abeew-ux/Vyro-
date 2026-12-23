@@ -1407,7 +1407,7 @@ i.lk .ic{width:13px;height:13px}
   </div>
   <div class="card" style="margin-top:14px">
    <div class="row" data-go="logout"><span class="ri" data-i="back"></span><div class="rt"><b>Se déconnecter</b></div></div>
-   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 156</p>
+   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 158</p>
   </div>
  </div>
 </section>
@@ -2634,13 +2634,27 @@ $('#feed').addEventListener('error',async e=>{
  const d=document.createElement('div');d.className='vmsg';d.innerHTML='<span></span><button type="button" class="vretry">Réessayer</button>';d.firstChild.textContent=msg;post.appendChild(d);
  d.querySelector('.vretry').onclick=e=>{e.stopPropagation();d.remove();try{v.load();v.play().catch(()=>{})}catch(x){}};
 },true);
+let CML=null;
+async function cmSave(id,l){
+ try{
+  if(!CML)CML=(await LDB.get('meta','cm_list'))||[];
+  await LDB.set('meta','cm_'+id,l);
+  CML=CML.filter(x=>x!==id);CML.push(id);
+  if(CML.length>40){const o=CML.splice(0,CML.length-40);await LDB.del('meta',o.map(x=>'cm_'+x))}
+  await LDB.set('meta','cm_list',CML);
+ }catch(e){}
+}
 async function openComments(p){
  let list=[];
  const draw=l=>l.map(c=>`<div class="cmt" data-cid="${c.id||''}">${av({name:c.u,h:hue(c.u),uid:c.uid,avatar:c.av},38)}<div class="cbody"><b data-u="${c.uid||''}">@${esc(c.u)}</b><p>${esc(c.t)}</p></div>${(c.id&&(c.uid===me.id||p.mine))?`<button type="button" class="cdel" data-del="${c.id}" aria-label="Supprimer">${I('trash')}</button>`:''}${(c.id&&c.uid!==me.id)?`<button type="button" class="cdel" data-rep="${c.id}" aria-label="Signaler">${I('flag')}</button>`:''}</div>`).join('')||'<p class="empty" style="padding:20px 0">Aucun commentaire. Lance la discussion !</p>';
  const sh=openSheet('Commentaires',`<div id="cList"><p class="empty" style="padding:20px 0">Chargement…</p></div><form class="cform" id="cForm"><input id="cIn" maxlength="500" placeholder="Ajouter un commentaire…" autocomplete="off"><button type="submit" aria-label="Envoyer">${I('send')}</button></form>`);
- const {data}=await sb.from('vyro_comments').select('id,user_id,body,author:vyro_profiles!vyro_comments_user_id_fkey(username,avatar_url)').eq('video_id',p.id).order('created_at').limit(100);
+ const netC=sb.from('vyro_comments').select('id,user_id,body,author:vyro_profiles!vyro_comments_user_id_fkey(username,avatar_url)').eq('video_id',p.id).order('created_at').limit(100);
+ try{const cc=await LDB.get('meta','cm_'+p.id);if(cc&&cc.length&&$('#cList')){list=cc.filter(c=>!blocks.has(c.uid));$('#cList').innerHTML=draw(list)}}catch(e){}
+ const {data,error:cerr}=await netC;
+ if(cerr&&list.length)return;
  list=(data||[]).filter(c=>!blocks.has(c.user_id)).map(c=>({id:c.id,uid:c.user_id,u:(c.author&&c.author.username)||'?',av:c.author&&c.author.avatar_url,t:c.body}));
  if($('#cList'))$('#cList').innerHTML=draw(list);
+ cmSave(p.id,list);
  sh.onclick=async e=>{
   const d=e.target.closest('[data-del]');
   if(d){const {error}=await sb.from('vyro_comments').delete().eq('id',d.dataset.del);
@@ -2723,16 +2737,20 @@ $('#navPlus').onclick=()=>window.__pubChoose();
 
 /* ---------- profil ---------- */
 const G={vid:[],like:[],fav:[]};
+let PRR=0;
 async function loadProfileData(){
+ if(!PRR&&!G.vid.length&&!G.like.length&&!G.fav.length){PRR=1;try{const c=await LDB.get('meta','sc_prof');if(c&&c.me===me.id&&!G.vid.length){$('#stFollowers').textContent=fmt(c.a||0);$('#stFollowing').textContent=fmt(c.b||0);$('#stLikes').textContent=fmt(c.l||0);G.vid=c.vid||[];G.like=c.like||[];G.fav=c.fav||[];renderGrid()}}catch(e){}}
  const cnt=f=>sb.from('vyro_follows').select('*',{count:'exact',head:true}).eq(f,me.id);
  const [a,b,c,d,e]=await Promise.all([cnt('following_id'),cnt('follower_id'),
   sb.from('vyro_videos').select(VCOLS).is('page_of',null).eq('user_id',me.id).order('created_at',{ascending:false}).limit(60),
   sb.from('vyro_likes').select('video:vyro_videos!vyro_likes_video_id_fkey('+VCOLS+')').eq('user_id',me.id).order('created_at',{ascending:false}).limit(60),
   sb.from('vyro_saves').select('video:vyro_videos!vyro_saves_video_id_fkey('+VCOLS+')').eq('user_id',me.id).order('created_at',{ascending:false}).limit(60)]);
+ if(a.error||c.error)return; /* pas de réseau : on garde l'affichage du téléphone */
  $('#stFollowers').textContent=fmt(a.count||0);$('#stFollowing').textContent=fmt(b.count||0);
  const mine=(c.data||[]).map(mapPost);$('#stLikes').textContent=fmt(mine.reduce((s,v)=>s+v.likes,0));
  G.vid=mine;G.like=(d.data||[]).filter(x=>x.video).map(x=>mapPost(x.video)).filter(x=>!blocks.has(x.uid));G.fav=(e.data||[]).filter(x=>x.video).map(x=>mapPost(x.video)).filter(x=>!blocks.has(x.uid));
  renderGrid();
+ try{LDB.set('meta','sc_prof',{me:me.id,a:a.count||0,b:b.count||0,l:mine.reduce((s,v)=>s+v.likes,0),vid:G.vid,like:G.like,fav:G.fav}).catch(()=>{})}catch(e){}
 }
 const gridHTML=(l,empty)=>l.map((x,i)=>`<div class="th" data-i="${i}">${(x.tid&&MEDIA_URL)?`<img src="${turl(x.id)}" alt="" loading="lazy" onerror="avErr(this)" loading="lazy">`:scene(sceneIdx(x.id))}<span>${I('play','fill')}${fmt(x.likes)}</span></div>`).join('')||`<div class="emptyg">${ART_VIDEO}<p>${empty||'Rien ici pour l’instant'}</p></div>`;
 function renderGrid(){$('#grid').innerHTML=gridHTML(G[gtab],gtab==='vid'?'Tu n’as pas encore publié de vidéo.<br>Appuie sur + pour commencer.':'')}
@@ -3950,8 +3968,10 @@ async function storySrc(it){
 }
 const ago=iso=>{const m=Math.max(0,Math.round((Date.now()-new Date(iso))/60000));return m<1?'à l’instant':m<60?'il y a '+m+' min':'il y a '+Math.floor(m/60)+' h'};
 const unseen=g=>g.items.some(i=>!seen.has(i.id));
+let STR=0;
 async function loadStories(){
  if(!me||!MEDIA_URL)return;
+ if(!STR&&!stories.length){STR=1;try{const c=await LDB.get('meta','sc_stories');if(c&&c.me===me.id&&!stories.length){const lim=Date.now()-86400000;stories=(c.l||[]).map(g=>({...g,items:g.items.filter(i=>Date.parse(i.at)>lim)})).filter(g=>g.items.length);if(stories.length)renderStories()}}catch(e){}}
  const [{data,error},vw]=await Promise.all([sb.from('vyro_stories').select('id,user_id,kind,duration,path,created_at,profile:vyro_profiles!vyro_stories_user_id_fkey(username,display_name,avatar_url)').order('created_at',{ascending:true}).limit(300),
   sb.from('vyro_story_views').select('story_id').eq('viewer_id',me.id).limit(500)]);
  if(error)return;
@@ -3960,6 +3980,7 @@ async function loadStories(){
  const m=new Map();
  (data||[]).forEach(s=>{let g=m.get(s.user_id);if(!g){const p=s.profile||{};g={uid:s.user_id,name:p.display_name||p.username||'?',avatar:p.avatar_url,items:[]};m.set(s.user_id,g)}g.items.push({id:s.id,kind:s.kind,dur:s.duration,path:s.path,at:s.created_at})});
  stories=[...m.values()];renderStories();
+ try{LDB.set('meta','sc_stories',{me:me.id,l:stories}).catch(()=>{})}catch(e){}
 }
 function storyOrder(){
  const mine=stories.find(g=>g.uid===me.id),rest=stories.filter(g=>g.uid!==me.id);
@@ -4296,14 +4317,28 @@ async function openProfile(uid){
  push('user');
  $('#uTitle').textContent='';$('#uBody').innerHTML='<p class="empty">Chargement…</p>';userCur=null;
  const cnt=f=>sb.from('vyro_follows').select('*',{count:'exact',head:true}).eq(f,uid);
- const [pr,fe,fi,vs]=await Promise.all([
+ const netP=Promise.all([
   sb.from('vyro_profiles').select('id,username,display_name,bio,avatar_url,avatar_cfg,banner_id,is_private,created_at').eq('id',uid).maybeSingle(),
   cnt('following_id'),cnt('follower_id'),
   sb.from('vyro_videos').select(VCOLS).is('page_of',null).eq('user_id',uid).order('created_at',{ascending:false}).limit(60)]);
+ try{const uc=await LDB.get('meta','sc_u_'+uid);if(uc&&uc.u&&uc.u.id===uid&&curScreen==='user'&&!userCur){window.UCFG=uc.u.avatar_cfg||null;userCur=uc;renderUser()}}catch(e){}
+ const [pr,fe,fi,vs]=await netP;
  if(curScreen!=='user')return;
+ if(pr.error&&userCur&&userCur.u&&userCur.u.id===uid)return; /* pas de réseau : on garde la copie du téléphone */
  if(!pr.data){$('#uBody').innerHTML='<p class="empty">Profil introuvable</p>';return}window.UCFG=pr.data.avatar_cfg||null;
  userCur={u:pr.data,followers:fe.count||0,following:fi.count||0,vids:(vs.data||[]).map(mapPost)};
  renderUser();
+ ucSave(uid,userCur);
+}
+let UCL=null;
+async function ucSave(uid,v){
+ try{
+  if(!UCL)UCL=(await LDB.get('meta','sc_ulist'))||[];
+  await LDB.set('meta','sc_u_'+uid,v);
+  UCL=UCL.filter(x=>x!==uid);UCL.push(uid);
+  if(UCL.length>30){const o=UCL.splice(0,UCL.length-30);await LDB.del('meta',o.map(x=>'sc_u_'+x))}
+  await LDB.set('meta','sc_ulist',UCL);
+ }catch(e){}
 }
 function renderUser(){
  const c=userCur;if(!c)return;
@@ -9390,13 +9425,18 @@ ${R('.avgz')}{animation:avrg 8s ease-in-out infinite}
  function refresh(){try{drawHead();if(PT==='main')drawMain()}catch(e){}}
 
  /* chargement : seulement abonnés / abonnements (plus de vidéos) */
+ let PRC=0;
  loadProfileData=async function(){
   if(!me)return;
+  if(!PRC){PRC=1;try{const c=await LDB.get('meta','sc_prof2');if(c&&c.me===me.id){F1=c.a||0;F2=c.b||0;$('#stFollowers').textContent=fmt(F1);$('#stFollowing').textContent=fmt(F2);refresh()}}catch(e){}}
   try{
    const cnt=f=>sb.from('vyro_follows').select('*',{count:'exact',head:true}).eq(f,me.id);
    const [a,b]=await Promise.all([cnt('following_id'),cnt('follower_id')]);
-   F1=a.count||0;F2=b.count||0;
-   $('#stFollowers').textContent=fmt(F1);$('#stFollowing').textContent=fmt(F2);
+   if(!a.error&&!b.error){
+    F1=a.count||0;F2=b.count||0;
+    $('#stFollowers').textContent=fmt(F1);$('#stFollowing').textContent=fmt(F2);
+    try{LDB.set('meta','sc_prof2',{me:me.id,a:F1,b:F2}).catch(()=>{})}catch(e){}
+   }
   }catch(e){}
   refresh();
  };
@@ -14263,6 +14303,64 @@ body.ng-on #bd{z-index:96}body.ng-on #sh{z-index:97}
  const _ti2=$('#tInfo');
  _ti2.addEventListener('click',e=>{if(cur&&cur.type==='group'&&cur.custom){e.stopPropagation();giOpen(cur.id)}},true);
  window.__giOpen=giOpen;window.__giLeave=async()=>{await giOpen(cur.id);giLeave()};
+})();
+
+/* ===== v157 : tout est gardé sur le téléphone : photos, miniatures, avatars, couvertures (préchargés en arrière-plan) ===== */
+(()=>{
+ const done=new Set(),q=[];let run=0,tot=0;
+ const MAX=320;
+ const ok=()=>navigator.onLine&&!document.hidden&&!(navigator.connection&&navigator.connection.saveData);
+ function pump(){
+  while(run<3&&q.length&&tot<MAX&&ok()){
+   const u=q.shift();run++;tot++;
+   fetch(u,{mode:'cors',credentials:'omit'}).then(r=>r.ok?r.blob():0).catch(()=>0).then(()=>{run--;setTimeout(pump,60)});
+  }
+ }
+ function add(u){if(u&&typeof u==='string'&&/^https:\/\//.test(u)&&!done.has(u)){done.add(u);q.push(u)}}
+ window.__warmAdd=add;
+ function collect(){
+  if(!me||!ok())return;
+  try{
+   if(tok&&MEDIA_URL){
+    (typeof posts!=='undefined'?posts:[]).slice(0,40).forEach(x=>{if(x&&x.tid)add(turl(x.id))});
+    ['vid','like','fav'].forEach(k=>(G[k]||[]).slice(0,30).forEach(x=>{if(x&&x.tid)add(turl(x.id))}));
+    chats.forEach(c=>{if(c&&c.uid&&c.avatar)add(aurl(c.uid,c.avatar))});
+    (stories||[]).forEach(g=>{if(g&&g.avatar)add(aurl(g.uid,g.avatar))});
+   }
+   {const R=window.__RM;if(R&&R.list)R.list.forEach(r=>{add(r.banner_url);add(r.avatar_url);add(r.cover_url)})}
+  }catch(e){}
+  pump();
+ }
+ window.__warmNow=collect;
+ setTimeout(collect,6000);setTimeout(collect,25000);
+ setInterval(collect,180000);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(collect,3000)});
+})();
+
+/* ===== v158 : les fenêtres (missions, classement, défi, historique du portefeuille) s'ouvrent avec leur dernier contenu gardé sur le téléphone ===== */
+(()=>{
+ const IDS=['walHist','msBox','tcB','chB'],S={};let ready=0,t=0;
+ async function load(){if(ready||!me)return;ready=1;try{const c=await LDB.get('meta','snap158');if(c&&c.me===me.id)Object.assign(S,c.s||{})}catch(e){}}
+ function save(){clearTimeout(t);t=setTimeout(()=>{try{LDB.set('meta','snap158',{me:me&&me.id,s:S}).catch(()=>{})}catch(e){}},1500)}
+ const isLoad=el=>{const x=(el.textContent||'').trim();return x.length<45&&/^Chargement/.test(x)};
+ const bad=el=>/impossible|erreur|hors ligne|r[eé]essaye/i.test((el.textContent||'').slice(0,120));
+ const seen=new WeakSet();
+ function watch(el,id){
+  if(seen.has(el))return;seen.add(el);
+  const snap=S[id];if(snap&&isLoad(el))el.innerHTML=snap;
+  new MutationObserver(()=>{
+   if(!el.isConnected||isLoad(el)||bad(el))return;
+   const h=el.innerHTML;
+   if(h&&h.length<80000&&S[id]!==h){S[id]=h;save()}
+  }).observe(el,{childList:true,subtree:true,characterData:true});
+ }
+ let q=0;
+ function scan(){q=0;IDS.forEach(id=>{const el=document.getElementById(id);if(el)watch(el,id)})}
+ function start(){
+  const sh=document.getElementById('sh');if(!sh)return;
+  new MutationObserver(()=>{if(!q)q=setTimeout(scan,0)}).observe(sh,{childList:true,subtree:true});
+ }
+ start();setTimeout(load,2500);
 })();
 
 /* ===== v149 : connecté en arrière-plan comme WhatsApp (APK Android) : messages instantanés + présence « en ligne » ===== */

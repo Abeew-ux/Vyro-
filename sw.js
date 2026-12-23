@@ -1,5 +1,5 @@
 /* VYRO — service worker : démarrage rapide, hors-ligne de base, clic sur une notification */
-const V = 'vyro-v156';
+const V = 'vyro-v158';
 const LIB = 'vyro-lib';
 const IMG = 'vyro-img';
 const LIBS = ['cdn.jsdelivr.net'];
@@ -11,14 +11,31 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V && k !== LIB && k !== IMG).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
+let PN = 0;
+async function pruneImg(c) {
+  if (++PN % 20) return;
+  const ks = await c.keys();
+  if (ks.length > 1600) for (const k of ks.slice(0, ks.length - 1300)) await c.delete(k);
+}
+// miniatures, stories et avatars du relais : ne changent jamais pour un même identifiant -> d'abord la copie du téléphone (clé sans le jeton de connexion)
+async function imgFirst(e, r, u) {
+  const c = await caches.open(IMG);
+  const key = u.origin + u.pathname + (/^\/avatar\//.test(u.pathname) ? '?v=' + (u.searchParams.get('v') || '') : '');
+  const hit = await c.match(key);
+  if (hit) return hit;
+  try {
+    const res = await fetch(u.href, { mode: 'cors', credentials: 'omit' });
+    if (res && res.ok) { await c.put(key, res.clone()); e.waitUntil(pruneImg(c)); }
+    return res;
+  } catch (_) { return fetch(r).catch(() => Response.error()); }
+}
 async function imgSWR(e, r) {
   const c = await caches.open(IMG);
   const hit = await c.match(r.url);
   const net = fetch(r.url, { mode: 'cors', credentials: 'omit' }).then(async res => {
     if (res && res.ok) {
       await c.put(r.url, res.clone());
-      const ks = await c.keys();
-      if (ks.length > 450) for (const k of ks.slice(0, ks.length - 400)) await c.delete(k);
+      await pruneImg(c);
     }
     return res;
   }).catch(() => null);
@@ -33,8 +50,13 @@ self.addEventListener('fetch', e => {
   const u = new URL(r.url);
   if (u.origin !== location.origin) {
     // photos et bandeaux publics : gardés sur le téléphone, mis à jour en arrière-plan
-    if (r.destination === 'image' && /\.supabase\.co$/.test(u.hostname) && u.pathname.startsWith('/storage/v1/object/public/')) {
+    const imgReq = r.destination === 'image' || r.destination === '';
+    if (imgReq && /\.supabase\.co$/.test(u.hostname) && u.pathname.startsWith('/storage/v1/object/public/') && (r.destination === 'image' || /\.(jpe?g|png|webp|gif|avif)$/i.test(u.pathname))) {
       e.respondWith(imgSWR(e, r));
+      return;
+    }
+    if (/\.workers\.dev$/.test(u.hostname) && ((r.destination === 'image' && /^\/(thumb|story|avatar)\//.test(u.pathname)) || (r.destination === '' && /^\/(thumb|avatar)\//.test(u.pathname)))) {
+      e.respondWith(imgFirst(e, r, u));
       return;
     }
     if (r.destination === 'script' && LIBS.includes(u.hostname)) {
