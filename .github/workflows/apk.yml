@@ -545,10 +545,31 @@ jobs:
                       }, "VyroLive");
                   } catch (Throwable e) { /* pas grave */ }
                   try {
+                      /* « Ouvrir avec… » : confie une vidéo à VLC, MX Player, etc. (liste Android avec « Une seule fois / Toujours ») */
+                      getBridge().getWebView().addJavascriptInterface(new Object() {
+                          @JavascriptInterface public boolean play(final String url, final String title) { return openVideo(url, title); }
+                      }, "VyroOpen");
+                  } catch (Throwable e) { /* pas grave */ }
+                  try {
                       /* le moteur de la page garde sa priorité même quand l'appli est réduite */
                       if (Build.VERSION.SDK_INT >= 26) getBridge().getWebView().setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
                   } catch (Throwable e) { /* pas grave */ }
                   offlineCache();
+              }
+
+              /** Ouvre un lien vidéo dans une autre application (VLC, MX Player, XPlayer…). */
+              private boolean openVideo(String url, String title) {
+                  try {
+                      if (url == null || !(url.startsWith("https://") || url.startsWith("http://"))) return false;
+                      Intent i = new Intent(Intent.ACTION_VIEW);
+                      i.setDataAndType(android.net.Uri.parse(url), "video/*");
+                      String t = title == null ? "" : title;
+                      i.putExtra("title", t);
+                      i.putExtra(Intent.EXTRA_TITLE, t);
+                      i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                      startActivity(i);
+                      return true;
+                  } catch (Throwable e) { return false; }
               }
 
               /** Connexion gardée en arrière-plan : service au premier plan + notification discrète. */
