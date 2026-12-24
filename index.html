@@ -1145,6 +1145,14 @@ i.lk .ic{width:13px;height:13px}
 #phP .phsk.bd{grid-template-columns:repeat(4,1fr)}#phP .phsk.bd button{font-size:12px;font-weight:800;color:#fff;padding:9px 2px}
 #phP #phKs{flex:1;margin-right:10px}
 </style>
+<style id="v163">
+/* v163 : Otaku Niger lisible en thème clair + textes de l'en-tête sur la bannière */
+html:root:root:root #s-chat :is(#otkPin,#chatList) .chat.otk{border:0!important;background:transparent!important;box-shadow:none!important;color:var(--text)!important}
+html:root:root:root #s-chat :is(#otkPin,#chatList) .chat.otk .otx{color:var(--text)}
+#hBanArt::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,rgba(8,4,24,.66) 0%,rgba(8,4,24,.38) 52%,rgba(8,4,24,.08) 82%),linear-gradient(0deg,rgba(8,4,24,.35),transparent 45%)}
+#hBan :is(.hbtag,b,small,span:not(.ico)){text-shadow:0 1px 6px rgba(0,0,0,.8),0 0 2px rgba(0,0,0,.55)}
+#hBan{color:#fff}
+</style>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -1407,7 +1415,7 @@ i.lk .ic{width:13px;height:13px}
   </div>
   <div class="card" style="margin-top:14px">
    <div class="row" data-go="logout"><span class="ri" data-i="back"></span><div class="rt"><b>Se déconnecter</b></div></div>
-   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 162</p>
+   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 163</p>
   </div>
  </div>
 </section>
@@ -15336,14 +15344,14 @@ html:root:root:root #s-chat #chatList .chat .tm.hot{color:hsl(calc(290 + var(--h
 html:root:root:root #s-chat #chatList .chat:has(.bdg) .lm{color:var(--text)!important;font-weight:600!important}
 html:root:root:root #s-chat #chatList .chat .bdg{box-shadow:none!important;min-width:20px;height:20px;font-size:12px}
 /* carte Otaku Niger épinglée : même ligne plate, avec petite étiquette */
-html:root:root:root #s-chat #otkPin .chat.otk{height:auto!important;margin:6px 0 0!important}
-html:root:root:root #s-chat #otkPin .chat.otk::before{background:hsl(calc(290 + var(--hs)) 95% 66%)!important}
-html:root:root:root #s-chat #otkPin .chat.otk .ota{width:52px;height:52px;border:0!important;box-shadow:none!important;background:var(--card2)!important;font-size:26px}
-html:root:root:root #s-chat #otkPin .chat.otk .otx b{font-size:16px!important;font-weight:700!important;color:var(--text)!important;text-shadow:none!important}
-html:root:root:root #s-chat #otkPin .chat.otk .otx b i{font-size:10.5px;color:hsl(calc(290 + var(--hs)) 95% 72%)!important;background:var(--card)!important;border:1px solid var(--line);padding:1px 7px}
-html:root:root:root #s-chat #otkPin .chat.otk .otx small{font-size:13.5px!important;color:var(--muted)!important;text-shadow:none!important;margin-top:3px}
-html:root:root:root #s-chat #otkPin .chat.otk .otm time{color:var(--muted)!important;text-shadow:none!important}
-html:root:root:root #s-chat #otkPin .chat.otk *{text-shadow:none!important}
+html:root:root:root #s-chat :is(#otkPin,#chatList) .chat.otk{height:auto!important;margin:6px 0 0!important}
+html:root:root:root #s-chat :is(#otkPin,#chatList) .chat.otk::before{background:hsl(calc(290 + var(--hs)) 95% 66%)!important}
+html:root:root:root #s-chat :is(#otkPin,#chatList) .chat.otk .ota{width:52px;height:52px;border:0!important;box-shadow:none!important;background:var(--card2)!important;font-size:26px}
+html:root:root:root #s-chat :is(#otkPin,#chatList) .chat.otk .otx b{font-size:16px!important;font-weight:700!important;color:var(--text)!important;text-shadow:none!important}
+html:root:root:root #s-chat :is(#otkPin,#chatList) .chat.otk .otx b i{font-size:10.5px;color:hsl(calc(290 + var(--hs)) 95% 72%)!important;background:var(--card)!important;border:1px solid var(--line);padding:1px 7px}
+html:root:root:root #s-chat :is(#otkPin,#chatList) .chat.otk .otx small{font-size:13.5px!important;color:var(--muted)!important;text-shadow:none!important;margin-top:3px}
+html:root:root:root #s-chat :is(#otkPin,#chatList) .chat.otk .otm time{color:var(--muted)!important;text-shadow:none!important}
+html:root:root:root #s-chat :is(#otkPin,#chatList) .chat.otk *{text-shadow:none!important}
 #chatList{padding-left:0!important;padding-right:0!important}
 html:root:root:root #s-chat #otkPin{padding:0!important}
 </style>
