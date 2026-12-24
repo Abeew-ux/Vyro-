@@ -1407,7 +1407,7 @@ i.lk .ic{width:13px;height:13px}
   </div>
   <div class="card" style="margin-top:14px">
    <div class="row" data-go="logout"><span class="ri" data-i="back"></span><div class="rt"><b>Se déconnecter</b></div></div>
-   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 161</p>
+   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 162</p>
   </div>
  </div>
 </section>
@@ -10131,7 +10131,7 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
  function svFilter(){
   const L=$('#chatList');if(!L)return;
   const q=SV.q;let n=0;
-  L.querySelectorAll('.svc').forEach(c=>{const ok=!q||(c.dataset.n||'').includes(q);c.hidden=!ok;if(ok&&c.closest('.svall'))n++});
+  L.querySelectorAll('.svc,.svl').forEach(c=>{const ok=!q||(c.dataset.n||'').includes(q);c.hidden=!ok;if(ok&&c.closest('.svall'))n++});
   L.querySelectorAll('.svs2:not(.svall),#rmCh,#svF').forEach(x=>{x.hidden=!!q});
   const gh=document.getElementById('svGames');if(gh)gh.hidden=!!q;
   const e=L.querySelector('#svNone');if(e)e.hidden=!(q&&!n);
@@ -10158,6 +10158,18 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
   const pr=r.price>0&&!r.joined?`<span class="svp">💎 ${r.price} B</span>`:'';
   const tl=r.parent_id?'<span class="svn priv">PRIVÉ</span>':r.watching?'<span class="svn live">● LIVE</span>':isNew(r)?'<span class="svn">NOUVEAU</span>':'';
   return `<div class="svc" data-svr="${r.id}" data-n="${esc((r.name||'').toLowerCase())}"><div class="svpo">${bn?`<div class="svb">${imgTag(bn)}</div>`:`<div class="svb svem">${esc(r.emoji||'🎬')}</div>`}${r.viewers>0?`<div class="svtr"><span class="svm">${IC.usr} ${r.viewers}</span></div>`:''}${pr?`<div class="svbl">${pr}</div>`:''}${r.lang&&LN[r.lang]?`<span class="svlg">${LN[r.lang]}</span>`:''}${x&&x.bar!=null?`<div class="cwp"><i style="width:${x.bar}%"></i></div>`:''}</div><div class="svnm">${esc(r.name)}</div>${x&&x.sub?`<div class="svsub">${esc(x.sub)}</div>`:''}</div>`;
+ }
+
+ const KN={anime:'Anime',film:'Film',serie:'Série'};
+ function svRow(r,chat){
+  const bn=okImg(r.cover_url)?r.cover_url:okImg(r.banner_url)?r.banner_url:okImg(r.avatar_url)?r.avatar_url:'';
+  const un=chat&&chat.unread>0?`<span class="svu">${chat.unread>99?'99+':chat.unread}</span>`:'';
+  const tg=r.parent_id?['priv','PRIVÉ']:r.watching?['live','● LIVE']:isNew(r)?['new','NOUVEAU']:null;
+  const gl=gOf(r).slice(0,2).map(g=>{const x=GN.find(y=>y[0]===g);return x?x[1]:''}).filter(Boolean);
+  const meta=[r.lang&&LN[r.lang]?LN[r.lang]:'',KN[r.kind||'anime']||'',...gl].filter(Boolean).join(' · ');
+  const sub=[r.members>0?r.members+' membre'+(r.members>1?'s':''):'',r.viewers>0?'● '+r.viewers+' en direct':''].filter(Boolean).join(' · ');
+  const pr=r.price>0&&!r.joined?`<span class="svlpr">💎 ${r.price} B</span>`:r.joined||chat?'<span class="svlok">✓ Rejoint</span>':'';
+  return `<div class="svl" data-svr="${r.id}" data-n="${esc((r.name||'').toLowerCase())}"><div class="svlp">${bn?imgTag(bn):`<span class="svem">${esc(r.emoji||'🎬')}</span>`}${tg?`<span class="svlt ${tg[0]}">${tg[1]}</span>`:''}</div><div class="svli"><b>${esc(r.name)}</b>${meta?`<span class="svlm">${esc(meta)}</span>`:''}${sub?`<span class="svls">${esc(sub)}</span>`:''}${pr}</div><div class="svlr">${un||'<i class="svch">›</i>'}</div></div>`;
  }
 
  function gamesHero(){
@@ -10261,7 +10273,7 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
   const w=L.querySelector('.wchat');
   const byId={};(chats||[]).forEach(c=>{byId[c.id]=c});
   const rooms=RM.list.filter(r=>r.category!=='general').sort((a,b)=>(b.created||0)-(a.created||0));
-  const row=list=>`<div class="svr">${list.map(r=>svCard(r,byId[r.id])).join('')}</div>`;
+  const row=list=>`<div class="svlist">${list.map(r=>svRow(r,byId[r.id])).join('')}</div>`;
   const sec=(t,inner,cls,more)=>`<section class="svs2${cls?' '+cls:''}"><div class="svsec"><b>${t}</b></div>${inner}</section>`;
   const pub=rooms.filter(r=>!r.parent_id),priv=rooms.filter(r=>r.parent_id);
   const fresh=pub.filter(isNew),animes=pub.filter(r=>(r.kind||'anime')==='anime'),films=pub.filter(r=>r.kind==='film'),series=pub.filter(r=>r.kind==='serie');
@@ -10272,16 +10284,13 @@ html .hdeco .hcat{mix-blend-mode:normal!important;-webkit-mask-image:none!import
    const res=pub.filter(r=>mType(r)&&mLang(r)&&mGenre(r));
    const gl=GN.find(x=>x[0]===SV.g);
    const ttl=[SV.t==='all'?'':TN.find(x=>x[0]===SV.t)[1],gl?gl[1]:'',SV.l?LN[SV.l]:''].filter(Boolean).join(' · ');
-   h+=sec(`${esc(ttl)} <span class="svct">${res.length}</span>`,res.length?`<div class="svg">${res.map(r=>svCard(r,byId[r.id])).join('')}</div><p class="rmempty" id="svNone" hidden>Aucun salon trouvé.</p>`:'<p class="rmempty">Aucun titre pour ce filtre pour le moment.</p>','svall');
+   h+=sec(`${esc(ttl)} <span class="svct">${res.length}</span>`,res.length?`<div class="svlist">${res.map(r=>svRow(r,byId[r.id])).join('')}</div><p class="rmempty" id="svNone" hidden>Aucun salon trouvé.</p>`:'<p class="rmempty">Aucun titre pour ce filtre pour le moment.</p>','svall');
   }else{
   if(cwl.length)h+=sec('Continuer à regarder',`<div class="svr">${cwl.map(({e,r})=>svCard(r,byId[r.id],{bar:e.dur?Math.min(100,Math.max(3,Math.round(e.pos/e.dur*100))):null,sub:(e.season?'S'+e.season+' · ':'')+(e.episode!=null?'Ép.'+e.episode+' · ':'')+fmtT(e.pos)})).join('')}</div>`,'svcw');
   const fvl=rooms.filter(r=>LS.fav.has(r.id));
   if(fvl.length)h+=sec('Ma liste',row(fvl),'svfv');
-  if(animes.length)h+=sec('Animes',row(animes),'',animes.length>3);
-  if(films.length)h+=sec('Films',row(films),'',films.length>3);
-  if(series.length)h+=sec('Séries',row(series),'',series.length>3);
   if(priv.length)h+=sec('Mes salles privées',row(priv),'',priv.length>3);
-  h+=pub.length?sec('Tous',`<div class="svg">${pub.map(r=>svCard(r,byId[r.id])).join('')}</div><p class="rmempty" id="svNone" hidden>Aucun salon trouvé.</p>`,'svall'):`<p class="rmempty">${RM.ts?'Aucun salon pour le moment.':'Chargement des salons…'}</p>`;
+  h+=pub.length?sec('Tous les salons',`<div class="svlist">${pub.map(r=>svRow(r,byId[r.id])).join('')}</div><p class="rmempty" id="svNone" hidden>Aucun salon trouvé.</p>`,'svall'):`<p class="rmempty">${RM.ts?'Aucun salon pour le moment.':'Chargement des salons…'}</p>`;
   }
   L.innerHTML='';
   L.insertAdjacentHTML('beforeend',h);
@@ -12276,6 +12285,25 @@ html[data-forced="1"] #s-chat :is(#chatList,#otkPin) .chat.otk:not(.hasbn)::afte
 .svc,.svgc,.svgp,.wep,#svJoin,#rmMy,.svjr,#wAct button{touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:transform .08s,filter .08s}
 .svc:active,.svgc:active,.svgp:active,.wep:active,#svJoin:active,#rmMy:active,.svjr:active,#wAct button:active{transform:scale(.96);filter:brightness(1.15)}
 
+/* ===== v162 : salons en liste verticale (carré assez grand, façon liste de chats) ===== */
+.svlist{display:flex;flex-direction:column;gap:12px}
+.svl{display:flex;align-items:center;gap:14px;padding:10px 12px 10px 10px;border-radius:22px;background:var(--card,#17102b);border:1px solid var(--line,rgba(255,255,255,.08));cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;content-visibility:auto;contain-intrinsic-size:auto 124px;transition:transform .08s,filter .08s}
+.svl[hidden]{display:none}
+.svl:active{transform:scale(.985);filter:brightness(1.12)}
+.svlp{position:relative;flex:none;width:104px;height:104px;border-radius:18px;overflow:hidden;background:#1b1230;box-shadow:0 4px 14px rgba(40,20,90,.3)}
+.svlp img{width:100%;height:100%;object-fit:cover;object-position:center 22%;display:block}
+.svlp .svem{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:44px;background:linear-gradient(135deg,#3a1f78,#1a0c3a)}
+.svlt{position:absolute;left:6px;top:6px;font-size:9.5px;font-weight:800;letter-spacing:.03em;padding:3px 7px;border-radius:7px;background:#7c3aed;color:#fff}
+.svlt.live{background:#ef4444}.svlt.priv{background:#334155}
+.svli{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.svli b{font-size:16px;font-weight:700;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word;color:var(--text,#fff)}
+.svlm{font-size:12.5px;font-weight:600;color:var(--acl,#b794ff);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.svls{font-size:12px;color:var(--muted,#9a93b5);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.svlpr,.svlok{align-self:flex-start;margin-top:2px;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px}
+.svlpr{background:rgba(250,204,21,.16);color:#facc15}.svlok{background:rgba(34,197,94,.14);color:#4ade80}
+.svlr{flex:none;display:flex;align-items:center;justify-content:center;min-width:22px}
+.svch{font-style:normal;font-size:26px;line-height:1;color:var(--muted,#9a93b5)}
+.svl .svu{position:static}
 /* ===== cartes d'anime façon affiche : poster 2:3, bouton lecture au centre, titre dessous ===== */
 .svc{aspect-ratio:auto!important;background:transparent!important;overflow:visible!important;border-radius:0!important;contain-intrinsic-size:auto 220px!important;box-shadow:none!important}
 .svc::after{display:none!important}
