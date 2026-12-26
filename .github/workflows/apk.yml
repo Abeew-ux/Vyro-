@@ -602,7 +602,7 @@ jobs:
                       String f = (fname == null || fname.trim().isEmpty()) ? ("video_" + System.currentTimeMillis() + ".mp4") : fname.replaceAll("[\\\\/:*?\"<>|]", "_");
                       for (int k = 0; k < 2; k++) {
                           try {
-                              android.app.DownloadManager.Request r = new android.app.DownloadManager.Request(Uri.parse(url));
+                              android.app.DownloadManager.Request r = new android.app.DownloadManager.Request(android.net.Uri.parse(url));
                               r.setTitle(title == null || title.isEmpty() ? f : title);
                               r.setDescription("VYRO");
                               r.setMimeType("video/*");
@@ -649,7 +649,7 @@ jobs:
                   try {
                       long n = Long.parseLong(id);
                       android.app.DownloadManager dm = (android.app.DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
-                      Uri u = dm.getUriForDownloadedFile(n);
+                      android.net.Uri u = dm.getUriForDownloadedFile(n);
                       if (u == null) return false;
                       Intent i = new Intent(Intent.ACTION_VIEW);
                       i.setDataAndType(u, "video/*");
