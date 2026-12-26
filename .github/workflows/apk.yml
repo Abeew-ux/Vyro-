@@ -115,6 +115,14 @@ jobs:
                       if (t == null) t = "msg";
                       Context c = getApplicationContext();
                       ack(d.get("pid"), d.get("u"));
+                      String pid0 = d.get("pid");
+                      if (pid0 != null) {
+                          synchronized (SEEN) {
+                              if (SEEN.contains(pid0)) return; /* déjà affichée : pas de double sonnerie */
+                              SEEN.add(pid0);
+                              if (SEEN.size() > 40) SEEN.remove(0);
+                          }
+                      }
                       NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
                       channels(nm);
                       if ("callend".equals(t)) nm.cancel(CALL_ID);
@@ -190,6 +198,9 @@ jobs:
                       }
                   } catch (Throwable e) { /* ne jamais planter le service */ }
               }
+
+              /** Dernières notifications déjà affichées (pour ne pas sonner deux fois). */
+              static final java.util.ArrayList<String> SEEN = new java.util.ArrayList<String>();
 
               /** Photos de profil déjà téléchargées (en mémoire). */
               static final java.util.HashMap<String, Bitmap> AVS = new java.util.HashMap<String, Bitmap>();
@@ -430,7 +441,9 @@ jobs:
               public static volatile boolean running = false;
               private PowerManager.WakeLock wl;
 
-              static Notification build(Context c) {
+              static Notification build(Context c) { return build(c, "VYRO est connecté", "Messages instantanés et présence actifs"); }
+
+              static Notification build(Context c, String title, String text) {
                   NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
                   if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CH) == null) {
                       NotificationChannel ch = new NotificationChannel(CH, "VYRO connecté", NotificationManager.IMPORTANCE_MIN);
@@ -439,8 +452,8 @@ jobs:
                   }
                   Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, CH) : new Notification.Builder(c);
                   b.setSmallIcon(VyroDlService.icon(c))
-                   .setContentTitle("VYRO est connecté")
-                   .setContentText("Messages instantanés et présence actifs")
+                   .setContentTitle(title)
+                   .setContentText(text)
                    .setOngoing(true)
                    .setOnlyAlertOnce(true)
                    .setContentIntent(VyroDlService.open(c));
@@ -462,6 +475,7 @@ jobs:
                       return START_NOT_STICKY;
                   }
                   running = true;
+                  if (i == null) return START_STICKY; /* redémarrage automatique par Android : pas de verrou d'éveil, la page n'existe plus */
                   try {
                       if (wl == null) {
                           PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
@@ -470,13 +484,17 @@ jobs:
                       }
                       if (!wl.isHeld()) wl.acquire(12L * 60L * 60L * 1000L);
                   } catch (Throwable e) { /* pas grave */ }
-                  return START_NOT_STICKY;
+                  return START_STICKY;
               }
 
-              /** Appli fermée depuis la liste des applications récentes : le site n'existe plus, on retire la notification. */
+              /** Appli balayée des applications récentes : le service reste actif (le processus est protégé, les notifications arrivent tout de suite), sans garder le processeur éveillé. */
               @Override
               public void onTaskRemoved(Intent rootIntent) {
-                  stopSelf();
+                  try { if (wl != null && wl.isHeld()) wl.release(); } catch (Throwable e) { /* pas grave */ }
+                  try {
+                      NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                      nm.notify(ID, build(this, "VYRO · notifications actives", "Tu reçois toujours tes messages"));
+                  } catch (Throwable e) { /* pas grave */ }
                   super.onTaskRemoved(rootIntent);
               }
 
@@ -548,6 +566,10 @@ jobs:
                       /* « Ouvrir avec… » : confie une vidéo à VLC, MX Player, etc. (liste Android avec « Une seule fois / Toujours ») */
                       getBridge().getWebView().addJavascriptInterface(new Object() {
                           @JavascriptInterface public boolean play(final String url, final String title) { return openVideo(url, title); }
+                          @JavascriptInterface public String dl(final String url, final String title, final String fname) { return dlVideo(url, title, fname); }
+                          @JavascriptInterface public String st(final String id) { return dlState(id); }
+                          @JavascriptInterface public boolean open(final String id, final String title) { return dlOpen(id, title); }
+                          @JavascriptInterface public void cancel(final String id) { dlCancel(id); }
                       }, "VyroOpen");
                   } catch (Throwable e) { /* pas grave */ }
                   try {
@@ -570,6 +592,81 @@ jobs:
                       startActivity(i);
                       return true;
                   } catch (Throwable e) { return false; }
+              }
+
+              /** Télécharge une vidéo dans Téléchargements/VYRO (notification avec progression, continue en arrière-plan). Renvoie l'identifiant ou "-1". */
+              private String dlVideo(String url, String title, String fname) {
+                  try {
+                      if (url == null || !url.startsWith("https://")) return "-1";
+                      android.app.DownloadManager dm = (android.app.DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+                      String f = (fname == null || fname.trim().isEmpty()) ? ("video_" + System.currentTimeMillis() + ".mp4") : fname.replaceAll("[\\\\/:*?\"<>|]", "_");
+                      for (int k = 0; k < 2; k++) {
+                          try {
+                              android.app.DownloadManager.Request r = new android.app.DownloadManager.Request(Uri.parse(url));
+                              r.setTitle(title == null || title.isEmpty() ? f : title);
+                              r.setDescription("VYRO");
+                              r.setMimeType("video/*");
+                              r.setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                              r.setAllowedOverMetered(true);
+                              r.setAllowedOverRoaming(true);
+                              if (k == 0) r.setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, "VYRO/" + f);
+                              else r.setDestinationInExternalFilesDir(this, android.os.Environment.DIRECTORY_MOVIES, f);
+                              return String.valueOf(dm.enqueue(r));
+                          } catch (Throwable e) { /* 2e essai : dossier privé de l'appli */ }
+                      }
+                  } catch (Throwable e) { /* pas grave */ }
+                  return "-1";
+              }
+
+              /** État d'un téléchargement : "p|r|z|d|f|g" + octets reçus + taille totale (g = introuvable ou fichier supprimé). */
+              private String dlState(String id) {
+                  try {
+                      long n = Long.parseLong(id);
+                      android.app.DownloadManager dm = (android.app.DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+                      android.database.Cursor c = dm.query(new android.app.DownloadManager.Query().setFilterById(n));
+                      if (c == null) return "g|0|0";
+                      try {
+                          if (!c.moveToFirst()) return "g|0|0";
+                          int s = c.getInt(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS));
+                          long b = c.getLong(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));
+                          long t = c.getLong(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_TOTAL_SIZE_BYTES));
+                          if (t < 0) t = 0;
+                          if (s == 8) {
+                              try {
+                                  android.os.ParcelFileDescriptor p = dm.openDownloadedFile(n);
+                                  p.close();
+                              } catch (java.io.FileNotFoundException e) { return "g|0|0"; } catch (Throwable e) { /* on suppose présent */ }
+                              return "d|" + b + "|" + t;
+                          }
+                          String k = s == 16 ? "f" : s == 4 ? "z" : s == 2 ? "r" : "p";
+                          return k + "|" + b + "|" + t;
+                      } finally { c.close(); }
+                  } catch (Throwable e) { return "e|0|0"; }
+              }
+
+              /** Ouvre une vidéo téléchargée dans une autre application (liste Android « Ouvrir avec »). */
+              private boolean dlOpen(String id, String title) {
+                  try {
+                      long n = Long.parseLong(id);
+                      android.app.DownloadManager dm = (android.app.DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+                      Uri u = dm.getUriForDownloadedFile(n);
+                      if (u == null) return false;
+                      Intent i = new Intent(Intent.ACTION_VIEW);
+                      i.setDataAndType(u, "video/*");
+                      String t = title == null ? "" : title;
+                      i.putExtra("title", t);
+                      i.putExtra(Intent.EXTRA_TITLE, t);
+                      i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                      startActivity(i);
+                      return true;
+                  } catch (Throwable e) { return false; }
+              }
+
+              private void dlCancel(String id) {
+                  try {
+                      android.app.DownloadManager dm = (android.app.DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+                      dm.remove(Long.parseLong(id));
+                  } catch (Throwable e) { /* pas grave */ }
               }
 
               /** Connexion gardée en arrière-plan : service au premier plan + notification discrète. */
@@ -743,6 +840,7 @@ jobs:
               public void onResume() {
                   super.onResume();
                   visible = true;
+                  if (VyroLiveService.running) liveStart(); /* remet la notification « VYRO est connecté » et le verrou d'éveil */
                   pushToken(1500);
                   pushToken(6000);
                   handle(getIntent());
@@ -876,6 +974,7 @@ jobs:
           s = s.replace('</activity>', flt + '</activity>', 1)
           perms = ['INTERNET', 'POST_NOTIFICATIONS', 'USE_FULL_SCREEN_INTENT', 'VIBRATE', 'WAKE_LOCK', 'CAMERA', 'RECORD_AUDIO', 'MODIFY_AUDIO_SETTINGS', 'ACCESS_NETWORK_STATE', 'FOREGROUND_SERVICE', 'FOREGROUND_SERVICE_DATA_SYNC', 'FOREGROUND_SERVICE_SPECIAL_USE', 'REQUEST_IGNORE_BATTERY_OPTIMIZATIONS']
           add = ''.join('    <uses-permission android:name="android.permission.%s" />\n' % x for x in perms if 'android.permission.%s"' % x not in s)
+          add += '    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />\n'
           s = s.replace('</manifest>', add + '</manifest>', 1)
           open(p, 'w').write(s)
 
