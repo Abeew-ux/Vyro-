@@ -1415,7 +1415,7 @@ html:root:root:root #s-chat :is(#otkPin,#chatList) .chat.otk .otx{color:var(--te
   </div>
   <div class="card" style="margin-top:14px">
    <div class="row" data-go="logout"><span class="ri" data-i="back"></span><div class="rt"><b>Se déconnecter</b></div></div>
-   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 165</p>
+   <p id="appV" style="text-align:center;color:var(--muted);font-size:12px;margin:14px 0 6px">VYRO · version 166</p>
   </div>
  </div>
 </section>
@@ -7174,7 +7174,7 @@ async function nativePushSave(){
  const t=window.__fcmTok;
  if(!t||typeof me==='undefined'||!me||!me.id||window.__fcmSaved===t)return;
  window.__fcmSaved=t;
- try{const {error}=await sb.rpc('vyro_fcm_save',{p_token:t});if(error)window.__fcmSaved=null}catch(e){window.__fcmSaved=null}
+ try{const av=(/VyroApp\/(\d+)/.exec(navigator.userAgent)||[])[1];const {error}=await sb.rpc('vyro_fcm_save',{p_token:t,p_v:av?+av:null});if(error)window.__fcmSaved=null}catch(e){window.__fcmSaved=null}
 }
 async function nativePushRemove(){
  try{if(window.__fcmTok){await sb.rpc('vyro_fcm_remove',{p_token:window.__fcmTok});window.__fcmSaved=null}}catch(e){}
@@ -15259,6 +15259,24 @@ fwT=setInterval(()=>{if(curScreen==='chat'&&filter==='group'){fwPaint();if(Date.
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)go()});
  function openLive(){
   const n=N();if(!n)return;
+  let HL='<p class="xpmu" id="lvHl">Bilan de réception : chargement…</p>';
+  const hl=async()=>{
+   try{
+    const {data,error}=await sb.rpc('vyro_push_health');
+    if(error||!data)throw error||0;
+    const sent=+data.sent||0,ack=+data.acked||0,slow=+data.slow||0;
+    let t;
+    if(!sent)t='Bilan de réception (3 derniers jours) : aucune notification envoyée à ce téléphone.';
+    else{
+     t=`<b>Bilan de réception (3 derniers jours)</b><br>${ack} message${ack>1?'s':''} confirmé${ack>1?'s':''} reçu${ack>1?'s':''} sur ${sent}`;
+     if(ack&&data.median_s!=null)t+=` · délai habituel ${data.median_s<60?Math.round(data.median_s)+' s':Math.round(data.median_s/60)+' min'}`;
+     if(slow)t+=`<br>⚠️ ${slow} en retard de plus d’une minute`;
+     if(ack<sent)t+=`<br>⚠️ ${sent-ack} message${sent-ack>1?'s':''} sans confirmation : le téléphone était peut-être éteint, sans internet, ou VYRO bloquée par la batterie.`;
+    }
+    HL='<p class="xpmu" id="lvHl">'+t+'</p>';
+   }catch(e){HL='<p class="xpmu" id="lvHl">Bilan de réception indisponible pour le moment.</p>'}
+   try{const f=document.querySelector('#sh .flu');if(f)f.outerHTML=draw()}catch(e){}
+  };
   const draw=()=>{
    const o=on(),b=bat();
    return `<div class="flu">
@@ -15267,9 +15285,11 @@ fwT=setInterval(()=>{if(curScreen==='chat'&&filter==='group'){fwPaint();if(Date.
     <button type="button" class="xpcta" id="lvTg">${o?'Désactiver':'Activer'} la connexion en arrière-plan</button>
     ${b?'':'<button type="button" class="btn-o" id="lvBat" style="width:100%;margin-top:8px">Autoriser sans limite de batterie</button>'}
     <button type="button" class="btn-o" id="lvAuto" style="width:100%;margin-top:8px">Démarrage automatique (réglage du téléphone)</button>
-    <p class="xpmu" style="margin-top:10px">Sur Tecno, Infinix, Xiaomi, Oppo… ouvre « Démarrage automatique » et autorise VYRO. Dans la liste des applications récentes, ne ferme pas VYRO en la balayant.</p></div>`;
+    ${HL}
+    <p class="xpmu" style="margin-top:10px">Sur Tecno, Infinix, Xiaomi, Oppo… ouvre « Démarrage automatique » et autorise VYRO. Tu peux fermer VYRO de la liste des applications récentes : les notifications continuent d’arriver (avec la nouvelle APK).</p></div>`;
   };
   const sh=openSheet('Arrière-plan',draw());
+  hl();
   const redo=()=>setTimeout(()=>{try{const f=sh.querySelector('.flu');if(f)f.outerHTML=draw()}catch(e){}},700);
   sh.onclick=e=>{
    if(e.target.closest('#lvTg')){if(on()){setPref(false);try{n.stop()}catch(x){}}else{setPref(true);try{n.start()}catch(x){}}redo();return}
